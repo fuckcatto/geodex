@@ -1,0 +1,117 @@
+name: Verify and publish Scoop v0.1.1
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/scoop-verify-v011.yml']
+permissions:
+  contents: write
+concurrency:
+  group: geodex-scoop-preview
+  cancel-in-progress: false
+env:
+  VERSION: '0.1.1'
+  RELEASE_SHA256: 'a9e802332873e0ca6b56afdb1c90b7d24aada960c311c5136dda6c9232e0d415'
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Verify previously tested immutable release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "cli-v$env:VERSION"
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $release.draft -or -not $release.prerelease) { throw 'Unexpected release state' }
+          $asset = @($release.assets | Where-Object name -eq 'geodex.exe')
+          if ($asset.Count -ne 1 -or $asset[0].digest -ne "sha256:$env:RELEASE_SHA256") { throw 'Release digest mismatch' }
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/geodex.exe"
+          if ($asset[0].browser_download_url -ne $url) { throw 'Unexpected release URL' }
+          $exe = Join-Path $env:RUNNER_TEMP 'verified-geodex.exe'
+          Invoke-WebRequest -Uri $url -OutFile $exe -MaximumRedirection 5
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $env:RELEASE_SHA256) { throw 'Downloaded EXE digest mismatch' }
+          $version = & $exe --version
+          if ($LASTEXITCODE -ne 0 -or ($version | Select-Object -Last 1).Trim() -ne $env:VERSION) { throw 'Version check failed' }
+          $manifest = [ordered]@{
+            version = $env:VERSION
+            description = 'Geodex native CLI developer preview for Geometry Dash mod management'
+            homepage = 'https://geodex.work/'
+            architecture = @{ '64bit' = @{ url = $url; hash = $env:RELEASE_SHA256 } }
+            bin = 'geodex.exe'
+            notes = 'Developer preview. Unsigned; game runtime and source service availability are not guaranteed. Compiler setup is separate.'
+          }
+          $stage = Join-Path $env:RUNNER_TEMP 'geodex-manifest'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          $manifest | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8NoBOM (Join-Path $stage 'geodex.json')
+      - name: Initialize isolated official Scoop and test candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:SCOOP = Join-Path $env:RUNNER_TEMP 'geodex-scoop-test'
+          $env:SCOOP_GLOBAL = Join-Path $env:RUNNER_TEMP 'geodex-scoop-global'
+          $env:XDG_CONFIG_HOME = Join-Path $env:RUNNER_TEMP 'geodex-scoop-config'
+          foreach ($dir in @('apps/scoop','shims','buckets','cache','persist')) {
+            New-Item -ItemType Directory -Force (Join-Path $env:SCOOP $dir) | Out-Null
+          }
+          $src = Join-Path $env:SCOOP 'apps/scoop/current'
+          git clone --depth 1 https://github.com/ScoopInstaller/Scoop.git $src
+          if ($LASTEXITCODE -ne 0) { throw 'Official Scoop clone failed' }
+          # Fresh official checkout: initialize the portable configuration as a normal Scoop install does.
+          @{ last_update = (Get-Date).ToString('o') } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM (Join-Path $env:SCOOP 'config.json')
+          $scoop = Join-Path $src 'bin/scoop.ps1'
+          $manifest = Join-Path $env:RUNNER_TEMP 'geodex-manifest/geodex.json'
+          & $scoop install $manifest
+          if ($LASTEXITCODE -ne 0) { throw 'Scoop install failed' }
+          $installed = Join-Path $env:SCOOP 'apps/geodex/current/geodex.exe'
+          if (-not (Test-Path $installed) -or (Get-FileHash $installed -Algorithm SHA256).Hash.ToLowerInvariant() -ne $env:RELEASE_SHA256) { throw 'Installed executable checksum failed' }
+          $shim = Join-Path $env:SCOOP 'shims/geodex.exe'
+          if (-not (Test-Path $shim)) { throw 'Scoop shim missing' }
+          $version = & $shim --version
+          if ($LASTEXITCODE -ne 0 -or ($version | Select-Object -Last 1).Trim() -ne $env:VERSION) { throw 'Scoop shim version failed' }
+          & $scoop uninstall geodex
+          if ($LASTEXITCODE -ne 0 -or (Test-Path $shim) -or (Test-Path $installed)) { throw 'Scoop uninstall failed' }
+      - name: Commit checksum-verified manifest
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force bucket | Out-Null
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'geodex-manifest/geodex.json') bucket/geodex.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- bucket/geodex.json
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "Publish verified Scoop preview v0.1.1"
+            if ($LASTEXITCODE -ne 0) { throw 'Manifest commit failed' }
+            git push origin HEAD:main
+            if ($LASTEXITCODE -ne 0) { throw 'Manifest push failed' }
+          }
+          $remote = Invoke-RestMethod "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/main/bucket/geodex.json"
+          if ($remote.version -ne $env:VERSION -or $remote.architecture.'64bit'.hash -ne $env:RELEASE_SHA256) { throw 'Public manifest mismatch' }
+      - name: Verify actual public bucket install and removal
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:SCOOP = Join-Path $env:RUNNER_TEMP 'geodex-scoop-test'
+          $env:SCOOP_GLOBAL = Join-Path $env:RUNNER_TEMP 'geodex-scoop-global'
+          $env:XDG_CONFIG_HOME = Join-Path $env:RUNNER_TEMP 'geodex-scoop-config'
+          $scoop = Join-Path $env:SCOOP 'apps/scoop/current/bin/scoop.ps1'
+          & $scoop bucket add geodex https://github.com/fuckcatto/geodex.git
+          if ($LASTEXITCODE -ne 0) { throw 'Public bucket add failed' }
+          & $scoop install geodex/geodex
+          if ($LASTEXITCODE -ne 0) { throw 'Public bucket install failed' }
+          $installed = Join-Path $env:SCOOP 'apps/geodex/current/geodex.exe'
+          if (-not (Test-Path $installed) -or (Get-FileHash $installed -Algorithm SHA256).Hash.ToLowerInvariant() -ne $env:RELEASE_SHA256) { throw 'Public installation checksum failed' }
+          $shim = Join-Path $env:SCOOP 'shims/geodex.exe'
+          $version = & $shim --version
+          if ($LASTEXITCODE -ne 0 -or ($version | Select-Object -Last 1).Trim() -ne $env:VERSION) { throw 'Public shim version failed' }
+          & $scoop uninstall geodex
+          if ($LASTEXITCODE -ne 0 -or (Test-Path $shim) -or (Test-Path $installed)) { throw 'Public uninstall failed' }
+          Write-Host 'Public Scoop installation, executable hash, shim and removal verified.'
