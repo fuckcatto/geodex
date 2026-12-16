@@ -1,7 +1,9 @@
 # Geodex Terminal
 Windows PowerShell 5.1+; no compiler required. Preview, not yet tested on a real game installation.
 
-Paste the single setup command into PowerShell. It downloads a fresh installer, opens it for review, and asks before execution. The installer also asks before installing its CLI.
+The public package-manager distribution is pending. See [native CLI release plan](packaging/README.md). The following legacy developer-preview setup is not the public installation method.
+
+Paste the single setup command into PowerShell only after reviewing the repository. It downloads a fresh installer, opens it for review, and asks before execution. The installer also asks before installing its CLI.
 ```powershell
 & { $p = Join-Path $env:TEMP ('geodex-' + [guid]::NewGuid().ToString('N') + '.ps1'); Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/fuckcatto/geodex/main/terminal/install.ps1' -OutFile $p -ErrorAction Stop; Start-Process notepad.exe -ArgumentList ('"' + $p + '"') -Wait; if ((Read-Host 'Run reviewed installer? [y/N]') -eq 'y') { & $p } }
 ```

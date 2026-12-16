@@ -23,3 +23,5 @@ html{scrollbar-gutter:stable}
 .doc-expand summary{min-height:43px}
 .doc-expand summary:hover{color:#fff;transition:color .2s ease}
 @media(prefers-reduced-motion:reduce){html{scrollbar-gutter:auto}.doc-expand[open] summary::after{content:'−'}}
+
+.package-pending{color:#aaa;font-size:11px;white-space:nowrap;line-height:1.9}.terminal-line .package-pending{flex:none}

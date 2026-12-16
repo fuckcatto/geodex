@@ -1,0 +1,57 @@
+name: Geodex native CLI candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'terminal/native/**'
+      - 'terminal/packaging/**'
+      - '.github/workflows/native-cli.yml'
+  pull_request:
+    paths:
+      - 'terminal/native/**'
+      - 'terminal/packaging/**'
+      - '.github/workflows/native-cli.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: terminal/native
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - run: go test ./...
+      - name: Build portable native executable
+        run: |
+          $env:CGO_ENABLED='0'
+          go build -trimpath -ldflags="-s -w" -o geodex.exe .
+          if($LASTEXITCODE -ne 0){throw 'Native compile failed'}
+          .\geodex.exe --version
+          if($LASTEXITCODE -ne 0){throw 'Version command failed'}
+          .\geodex.exe help
+          if($LASTEXITCODE -ne 0){throw 'Help failed'}
+          .\geodex.exe list
+          if($LASTEXITCODE -ne 0){throw 'List failed'}
+      - name: Generate publication candidates
+        run: |
+          $hash=(Get-FileHash geodex.exe -Algorithm SHA256).Hash
+          "$hash  geodex.exe" | Set-Content -Encoding ascii SHA256SUMS.txt
+          $env:GEODEX_CANDIDATE_HASH=$hash
+          python ../packaging/manifest.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geodex-native-preview
+          path: |
+            terminal/native/geodex.exe
+            terminal/native/SHA256SUMS.txt
+            terminal/native/manifests/
+          if-no-files-found: error

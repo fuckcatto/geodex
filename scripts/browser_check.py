@@ -29,7 +29,8 @@ with sync_playwright() as p:
         page.locator('[data-tab="terminal"]').click()
         assert page.locator('#terminal').is_visible()
         assert page.locator('#terminal .terminal-line').count() == 1
-        assert page.locator('#terminal #setup-command').inner_text().count('Invoke-WebRequest') == 1
+        assert page.locator('#terminal #setup-command').inner_text() == 'winget install Geodex.Geodex'
+        assert page.locator('#terminal .package-pending').inner_text() == 'Pending'
         assert page.locator('[data-tab="agent"]').count() == 0
         page.locator('[data-tab="docs"]').click()
         assert page.locator('#docs').is_visible()
