@@ -37,3 +37,15 @@ form.addEventListener('submit',async e=>{
   result.replaceChildren(box);
  }catch(err){if(token===generation)result.textContent='Could not load a valid registry record. Try again later.'}
 });
+// Provider choice changes the guide, not the user's account or AI permissions.
+const agentRoot='https://raw.githubusercontent.com/fuckcatto/geodex/main/';
+const aiGuides={universal:'agent.md',claude:'agents/claude.md',chatgpt:'agents/chatgpt.md',deepseek:'agents/deepseek.md'};
+const aiNames={universal:'your AI',claude:'Claude',chatgpt:'ChatGPT',deepseek:'DeepSeek'};
+function selectAI(provider){
+ if(!Object.prototype.hasOwnProperty.call(aiGuides,provider))provider='universal';
+ document.querySelectorAll('[data-ai]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ai===provider)));
+ for(const id of ['agent-url','agent-url-2'])document.getElementById(id).textContent=agentRoot+aiGuides[provider];
+ document.getElementById('ai-link-label').textContent='Give this link to '+aiNames[provider]+'.';
+}
+document.querySelectorAll('[data-ai]').forEach(b=>b.addEventListener('click',()=>selectAI(b.dataset.ai)));
+selectAI('universal');
