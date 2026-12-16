@@ -37,7 +37,11 @@ class SiteTests(unittest.TestCase):
         self.assertNotIn('<circle', icon)
         html = Path('index.html').read_text(encoding='utf-8')
         embeds = re.findall(r'data:image/svg\+xml,([^"]+)', html)
-        self.assertEqual(sum(unquote(e) == icon for e in embeds), 2)
+        small = Path('assets/devcat-small.svg').read_text(encoding='utf-8')
+        self.assertIn('stroke-width="4.4"', small)
+        self.assertNotIn('<circle', small)
+        self.assertIn('M20 64 L12 77 L28 77 Z', small)
+        self.assertEqual(sum(unquote(e) == small for e in embeds), 2)
     def test_canonical_domain(self):
         old = 'https://' + 'fuckcatto.github.io' + '/geodex/'
         domain = 'https://geodex.work/'
@@ -60,6 +64,6 @@ class SiteTests(unittest.TestCase):
         for path in ('ai/index.html','ai/claude/index.html','ai/chatgpt/index.html','ai/deepseek/index.html'):
             text=Path(path).read_text()
             self.assertIn('<article>',text)
-            self.assertIn('assets/devcat-v3.svg',text)
+            self.assertIn('assets/devcat-small.svg',text)
             self.assertNotIn('<script',text)
 if __name__=='__main__':unittest.main()

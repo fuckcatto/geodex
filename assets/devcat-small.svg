@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 9 110 110" fill="none" role="img" aria-label="Geodex cat icon">
+  <g stroke="#F5F5F5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M80 113 V101 Q80 91 73 85 Q94 79 105 64 L98 49 Q103 35 99 17 Q90 18 76 31 Q64 28 52 31 Q38 18 29 17 Q25 35 30 49 L23 64 Q34 79 55 85 Q48 93 48 103 V113" stroke-width="4.4"/>
+    <path d="M48 105 C27 105 18 95 19 81 L20 77" stroke-width="4.4"/>
+    <path d="M20 64 L12 77 L28 77 Z" stroke-width="3.4"/>
+  </g>
+</svg>
