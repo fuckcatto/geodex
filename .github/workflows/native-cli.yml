@@ -47,6 +47,21 @@ jobs:
           "$hash  geodex.exe" | Set-Content -Encoding ascii SHA256SUMS.txt
           $env:GEODEX_CANDIDATE_HASH=$hash
           python ../packaging/manifest.py
+      - name: Verify staged Windows executable and checksum
+        run: |
+          $expected=((Get-Content SHA256SUMS.txt -Raw).Trim() -split "\s+")[0]
+          if((Get-FileHash geodex.exe -Algorithm SHA256).Hash -ne $expected){throw "Candidate checksum mismatch"}
+          $stage=Join-Path $env:RUNNER_TEMP "geodex candidate smoke"
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          Copy-Item geodex.exe,SHA256SUMS.txt -Destination $stage
+          $exe=Join-Path $stage "geodex.exe"
+          if((Get-FileHash $exe -Algorithm SHA256).Hash -ne $expected){throw "Staged checksum mismatch"}
+          & $exe --version
+          if($LASTEXITCODE -ne 0){throw "Staged version failed"}
+          & $exe help
+          if($LASTEXITCODE -ne 0){throw "Staged help failed"}
+          & $exe list
+          if($LASTEXITCODE -ne 0){throw "Staged list failed"}
       - uses: actions/upload-artifact@v4
         with:
           name: geodex-native-preview
