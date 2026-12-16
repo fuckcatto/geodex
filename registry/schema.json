@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "id",
+    "name",
+    "modId",
+    "version",
+    "gd",
+    "geode",
+    "platform",
+    "asset",
+    "sha256",
+    "commit",
+    "logs",
+    "runtimeTested"
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{15,19}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "modId": {
+      "type": "string",
+      "pattern": "^[a-z0-9_-]+\\.[a-z0-9_.-]+$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^v?[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?$"
+    },
+    "gd": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+$"
+    },
+    "geode": {
+      "type": "string",
+      "pattern": "^v?[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?$"
+    },
+    "platform": {
+      "const": "win"
+    },
+    "asset": {
+      "type": "string",
+      "pattern": "^https://github\\.com/fuckcatto/geodex/releases/download/"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "logs": {
+      "type": "string",
+      "pattern": "^https://github\\.com/fuckcatto/geodex/actions/runs/[0-9]+$"
+    },
+    "runtimeTested": {
+      "type": "boolean"
+    }
+  }
+}
