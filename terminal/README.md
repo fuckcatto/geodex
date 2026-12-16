@@ -26,3 +26,6 @@ The first-party SDK seed preserves the bindings generator in the prepared image 
 
 ### Verified developer preview
 See [Windows preview validation](packaging/preview-validation.md) for the pinned candidate, measured benchmarks, and real game test procedure. Do not advertise the preview as a stable release or publish the WinGet manifest until the remaining release gates pass.
+
+### Next candidate: read-only readiness and local lifecycle
+`geodex compiler status` checks the selected Linux engine, managed rootless VM (if applicable), pinned base image and prepared SDK without starting, downloading or installing anything. `geodex status <id>` validates the local installation receipt and installed package hash without contacting the registry. Installed source IDs are immutable: repeating install/update on an intact local source package reports the installed version rather than trying to fetch an unrelated legacy release. Changed source requires a new ID. Uninstall retains a verified backup and refuses to remove externally modified packages. These changes require a new tested CLI release; they are not present in Scoop v0.1.2.
