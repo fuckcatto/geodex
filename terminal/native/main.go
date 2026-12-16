@@ -190,7 +190,7 @@ func assertOwned(s *State,mods,target string)error{
  h,e:=hash(target);if e!=nil||h!=s.Current.SHA{return errors.New("managed package missing or modified outside Geodex")};return nil
 }
 func deploy(r Record,mods,dir,statePath string,old *State,rollback bool)error{
- return deployChecked(r,mods,dir,statePath,old,rollback,closed)
+ return deployChecked(r,mods,dir,statePath,old,rollback,func()error{if e:=closed();e!=nil{return e};return checkCompatibility(filepath.Dir(filepath.Dir(mods)),r)})
 }
 func deployChecked(r Record,mods,dir,statePath string,old *State,rollback bool,checkGame func()error)error{
  target:=filepath.Join(mods,r.ModID+".geode")
@@ -225,7 +225,7 @@ func run(args []string)error{
  if cmd=="resolve"{if len(args)!=2||!idRE.MatchString(args[1]){return errors.New("enter a 16–20 digit project ID")};return showResolution(args[1])}
  if runtime.GOOS!="windows"{return errors.New("Windows only")}
  states,e:=root();if e!=nil{return e}
- if cmd=="doctor"{g,e:=findGame();if e!=nil{return e};good("Geometry Dash: "+g);m,e:=findMods();if e!=nil{return e};good("Geode mods: "+m);step("Exact installed game/loader version requires manual verification in this preview.");return nil}
+ if cmd=="doctor"{g,e:=findGame();if e!=nil{return e};good("Geometry Dash: "+g);m,e:=findMods();if e!=nil{return e};good("Geode mods: "+m);return reportGameVersions(g)}
  if cmd=="status"{if len(args)!=2||!idRE.MatchString(args[1]){return errors.New("enter a 16–20 digit project ID")};return installedStatus(states,args[1])}
  if cmd=="list"{entries,e:=os.ReadDir(states);if os.IsNotExist(e){step("No managed projects.");return nil};if e!=nil{return e};for _,entry:=range entries{if entry.IsDir()&&idRE.MatchString(entry.Name()){s,e:=loadState(filepath.Join(states,entry.Name(),"state.json"));if e!=nil{return e};if s!=nil{step(s.Current.ID+"  "+s.Current.Name+"  "+s.Current.Version)}}};return nil}
  switch cmd{case "install","build","update","uninstall","rollback","logs":default:return errors.New("unknown command; run geodex help")}
@@ -249,6 +249,7 @@ func run(args []string)error{
   target:=filepath.Join(mods,old.Current.ModID+".geode");if e=assertOwned(old,mods,target);e!=nil{return e}
   if cmd=="uninstall"{if e=ask("Remove "+old.Current.Name+" and keep configuration?");e!=nil{return e};return uninstallChecked(old,mods,dir,statePath,closed)}
   if old.Previous==nil||old.Previous.ModID!=old.Current.ModID{return errors.New("no previous version available")};if e=old.Previous.validate(id);e!=nil{return e}
+  if e=checkCompatibility(filepath.Dir(filepath.Dir(mods)),*old.Previous);e!=nil{return e}
   step("Rollback target: GD "+old.Previous.GD+" / Geode "+old.Previous.Geode)
   if e=ask("Restore "+old.Previous.Version+" after checking compatibility?");e!=nil{return e};return deploy(*old.Previous,mods,dir,statePath,old,true)
  }
@@ -258,18 +259,20 @@ func run(args []string)error{
   if cmd=="build"{s,se:=getSource(id);if se!=nil{return se};source=&s}else{source,legacy,e=resolveProject(id);if e!=nil{return e}}
   if source!=nil{
    s:=*source
-   if cmd=="install"{if _,err:=os.Lstat(filepath.Join(mods,s.ModID+".geode"));!os.IsNotExist(err){return errors.New("unmanaged mod exists; refusing overwrite")}}
+   if cmd=="install"{if _,err:=os.Lstat(filepath.Join(mods,s.ModID+".geode"));!os.IsNotExist(err){return errors.New("unmanaged mod exists; refusing overwrite")};if e=checkCompatibility(filepath.Dir(filepath.Dir(mods)),s.Record);e!=nil{return e}}
    step("Source: "+s.Name+" "+s.Version+" / GD "+s.GD+" / Geode "+s.Geode);step("Source SHA-256: "+s.SHA);step("Native code and build scripts can be unsafe. Only continue for source you have reviewed and trust.")
    if e=ask("Build this source using the isolated offline compiler?");e!=nil{return e}
    local,be:=buildSource(s,dir);if be!=nil{return be}
    if cmd=="build"{good("Build saved: "+filepath.Join(dir,local.SHA+".geode"));return nil}
-   if e=ask("Confirm GD and Geode versions match and install the locally built native mod?");e!=nil{return e};return deploy(local,mods,dir,statePath,nil,false)
+   if e=checkCompatibility(filepath.Dir(filepath.Dir(mods)),local);e!=nil{return e}
+   if e=ask("Install the locally built native mod after reviewing compatibility?");e!=nil{return e};return deploy(local,mods,dir,statePath,nil,false)
   }
  }
  var r Record
  if legacy!=nil{r=*legacy}else{r,e=getRecord(id);if e!=nil{return e}};target:=filepath.Join(mods,r.ModID+".geode")
  if cmd=="update"&&old==nil{return errors.New("not installed; use install first")}
  if old!=nil{if old.Current.ModID!=r.ModID{return errors.New("registry mod ID changed")};if e=assertOwned(old,mods,target);e!=nil{return e};if old.Current.SHA==r.SHA{good("Already up to date.");return nil};if cmd=="install"{return errors.New("already installed; use update")}}else if _,e=os.Lstat(target);!os.IsNotExist(e){return errors.New("unmanaged mod exists; refusing overwrite")}
+ if e=checkCompatibility(filepath.Dir(filepath.Dir(mods)),r);e!=nil{return e}
  step("Game mods: "+mods);step("Target: GD "+r.GD+" / Geode "+r.Geode+" / Windows");step(fmt.Sprintf("Runtime tested: %t",r.RuntimeTested));step("Source commit: "+r.Commit)
  step("Native mods run with the game's permissions. Install only trusted code.")
  if e=ask("Confirm the target versions match your game and loader, then install?");e!=nil{return e};return deploy(r,mods,dir,statePath,old,false)

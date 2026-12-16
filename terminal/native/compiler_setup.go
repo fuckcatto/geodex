@@ -54,7 +54,7 @@ func compilerSetup(args []string)error{
   if e=ask("Start the Geodex compiler machine?");e!=nil{return e}
   if e=podmanMachineRun(ctx,path,"start","--update-connection=false",managedMachine);e!=nil{return e}
  }else if state!="running"{return errors.New("Geodex compiler machine is not ready")}
- if state,e=machineState(ctx,path);e!=nil||state!="running"{return errors.New("could not verify rootless compiler machine")}
+ if e=awaitManagedMachine(ctx,path);e!=nil{return e}
  cli:=containerCLI{path:path,prefix:[]string{"--connection",managedMachine},podman:true}
  if osType,e:=dockerOutput(ctx,cli,"info","--format","{{.Host.OS}}");e!=nil||osType!="linux"{return errors.New("could not reach compiler machine")}
  return prepareSelectedCompiler(ctx,cli)
@@ -66,4 +66,11 @@ func prepareSelectedCompiler(ctx context.Context,cli containerCLI)error{
  }
  if _,e:=preparedCompiler(ctx,cli,true);e!=nil{return e}
  good("Compiler environment available. Native mod build still requires verification.");return nil
+}
+
+// A newly initialized VM can briefly report "starting" before it is ready.
+func awaitManagedMachine(ctx context.Context,path string)error{
+ deadline:=time.NewTimer(90*time.Second);defer deadline.Stop()
+ tick:=time.NewTicker(2*time.Second);defer tick.Stop()
+ for {state,e:=machineState(ctx,path);if e!=nil{return e};if state=="running"{return nil};if state!="starting"&&state!="stopped"{return errors.New("unexpected managed machine state: "+state)};select{case <-ctx.Done():return ctx.Err();case <-deadline.C:return errors.New("managed machine did not become ready; run compiler status");case <-tick.C:}}
 }
