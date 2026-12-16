@@ -86,25 +86,49 @@ func (r Record) validate(id string) error {
  if r.Asset!=repo+"/releases/download/project-"+id+"-v"+norm(r.Version)+"/"+r.ModID+".geode"{return errors.New("unexpected release URL")}
  return nil
 }
+type downloadStatusError struct { Host string; Status int }
+func (e *downloadStatusError) Error() string {return fmt.Sprintf("download from %s returned HTTP %d",e.Host,e.Status)}
+func notFound(err error) bool {var e *downloadStatusError;return errors.As(err,&e)&&e.Status==http.StatusNotFound}
 func fetch(address string, limit int64, out io.Writer) error {
  u,e:=url.Parse(address);if e!=nil||u.Scheme!="https"||u.User!=nil||(u.Hostname()!="github.com"&&u.Hostname()!="raw.githubusercontent.com"&&u.Hostname()!="geodex-api.formline-app-d6e2.workers.dev"){return errors.New("invalid download URL")}
  resp,e:=client.Get(address);if e!=nil{return e};defer resp.Body.Close()
- if resp.StatusCode!=200{return fmt.Errorf("download returned HTTP %d",resp.StatusCode)}
+ if resp.StatusCode!=200{return &downloadStatusError{Host:u.Hostname(),Status:resp.StatusCode}}
  if resp.ContentLength>limit{return errors.New("download exceeds size limit")}
  n,e:=io.Copy(out,io.LimitReader(resp.Body,limit+1));if e!=nil{return e};if n>limit{return errors.New("download exceeds size limit")};return nil
 }
 func getRecord(id string)(Record,error){
  var r Record;var b bytes.Buffer
- step("Resolving "+id)
- if e:=fetch(registry+id+".json",maxRecord,&b);e!=nil{
-  var p bytes.Buffer
-  if pe:=fetch(cloudRegistry+id,maxRecord,&p);pe==nil{
-   var preview struct {Schema int `json:"schema"`; ID string `json:"id"`; Status string `json:"status"`; Compiled bool `json:"compiled"`; ExpiresAt int64 `json:"expiresAt"`}
-   if json.Unmarshal(p.Bytes(),&preview)==nil&&preview.Schema==1&&preview.ID==id&&preview.Status=="source-reviewed"&&!preview.Compiled&&preview.ExpiresAt>time.Now().Unix(){return r,errors.New("source preview found; local compilation is not yet supported; no native package installed")}
-  }
-  return r,e
- }
+ if !idRE.MatchString(id){return r,errors.New("invalid project ID")}
+ if e:=fetch(registry+id+".json",maxRecord,&b);e!=nil{return r,e}
  if e:=json.Unmarshal(b.Bytes(),&r);e!=nil{return r,e};return r,r.validate(id)
+}
+// resolveProject prefers reviewed source, but a separately validated legacy
+// release remains usable during source-registry outages.
+func resolveProject(id string)(*SourceRecord,*Record,error){
+ s,se:=getSource(id)
+ if se==nil{return &s,nil,nil}
+ r,re:=getRecord(id)
+ if re==nil{
+  if !notFound(se){step("Source registry unavailable: "+se.Error()+"; using verified legacy release metadata")}
+  return nil,&r,nil
+ }
+ if notFound(se)&&notFound(re){return nil,nil,fmt.Errorf("project %s not found or expired in either registry",id)}
+ return nil,nil,errors.Join(fmt.Errorf("source registry: %w",se),fmt.Errorf("legacy registry: %w",re))
+}
+func showResolution(id string)error{
+ s,r,e:=resolveProject(id);if e!=nil{return e}
+ if s!=nil{
+  good(s.ID+"  "+s.Name+"  "+s.Version)
+  step("Reviewed source only; not a compiled package")
+  step("Source SHA-256: "+s.SHA)
+  step("Expires: "+time.Unix(s.ExpiresAt,0).UTC().Format(time.RFC3339))
+ }else{
+  good(r.ID+"  "+r.Name+"  "+r.Version)
+  step("Legacy compiled release metadata; package not downloaded or verified in this lookup")
+  step("Package SHA-256: "+r.SHA)
+  step(fmt.Sprintf("Runtime tested: %t",r.RuntimeTested))
+ }
+ return nil
 }
 func hash(path string)(string,error){f,e:=os.Open(path);if e!=nil{return "",e};defer f.Close();h:=sha256.New();if _,e=io.Copy(h,f);e!=nil{return "",e};return hex.EncodeToString(h.Sum(nil)),nil}
 func verify(path string,r Record) error {
@@ -193,9 +217,10 @@ func deployChecked(r Record,mods,dir,statePath string,old *State,rollback bool,c
 func run(args []string)error{
  cmd:="help";if len(args)>0{cmd=args[0]}
  fmt.Printf("\n  G E O D E X .\n  %s\n\n",clean(cmd))
- if cmd=="help"||cmd=="--help"||cmd=="-h"{fmt.Println("  install | build | update | uninstall | rollback | logs <project-id>\n  doctor | list | compiler setup");return nil}
+ if cmd=="help"||cmd=="--help"||cmd=="-h"{fmt.Println("  resolve | install | build | update | uninstall | rollback | logs <project-id>\n  doctor | list | compiler setup");return nil}
  if cmd=="--version"{fmt.Println("0.1.0");return nil}
  if cmd=="compiler"{return compilerSetup(args[1:])}
+ if cmd=="resolve"{if len(args)!=2||!idRE.MatchString(args[1]){return errors.New("enter a 16–20 digit project ID")};return showResolution(args[1])}
  if runtime.GOOS!="windows"{return errors.New("Windows only")}
  states,e:=root();if e!=nil{return e}
  if cmd=="doctor"{g,e:=findGame();if e!=nil{return e};good("Geometry Dash: "+g);m,e:=findMods();if e!=nil{return e};good("Geode mods: "+m);step("Exact installed game/loader version requires manual verification in this preview.");return nil}
@@ -218,9 +243,12 @@ func run(args []string)error{
   step("Rollback target: GD "+old.Previous.GD+" / Geode "+old.Previous.Geode)
   if e=ask("Restore "+old.Previous.Version+" after checking compatibility?");e!=nil{return e};return deploy(*old.Previous,mods,dir,statePath,old,true)
  }
+ var legacy *Record
  if cmd=="build"||cmd=="install"&&old==nil{
-  s,se:=getSource(id)
-  if se==nil{
+  var source *SourceRecord
+  if cmd=="build"{s,se:=getSource(id);if se!=nil{return se};source=&s}else{source,legacy,e=resolveProject(id);if e!=nil{return e}}
+  if source!=nil{
+   s:=*source
    if cmd=="install"{if _,err:=os.Lstat(filepath.Join(mods,s.ModID+".geode"));!os.IsNotExist(err){return errors.New("unmanaged mod exists; refusing overwrite")}}
    step("Source: "+s.Name+" "+s.Version+" / GD "+s.GD+" / Geode "+s.Geode);step("Source SHA-256: "+s.SHA);step("Native code and build scripts can be unsafe. Only continue for source you have reviewed and trust.")
    if e=ask("Build this source using the isolated offline compiler?");e!=nil{return e}
@@ -228,9 +256,9 @@ func run(args []string)error{
    if cmd=="build"{good("Build saved: "+filepath.Join(dir,local.SHA+".geode"));return nil}
    if e=ask("Confirm GD and Geode versions match and install the locally built native mod?");e!=nil{return e};return deploy(local,mods,dir,statePath,nil,false)
   }
-  if cmd=="build"{return se}
  }
- r,e:=getRecord(id);if e!=nil{return e};target:=filepath.Join(mods,r.ModID+".geode")
+ var r Record
+ if legacy!=nil{r=*legacy}else{r,e=getRecord(id);if e!=nil{return e}};target:filepath.Join(mods,r.ModID+".geode")
  if cmd=="update"&&old==nil{return errors.New("not installed; use install first")}
  if old!=nil{if old.Current.ModID!=r.ModID{return errors.New("registry mod ID changed")};if e=assertOwned(old,mods,target);e!=nil{return e};if old.Current.SHA==r.SHA{good("Already up to date.");return nil};if cmd=="install"{return errors.New("already installed; use update")}}else if _,e=os.Lstat(target);!os.IsNotExist(e){return errors.New("unmanaged mod exists; refusing overwrite")}
  step("Game mods: "+mods);step("Target: GD "+r.GD+" / Geode "+r.Geode+" / Windows");step(fmt.Sprintf("Runtime tested: %t",r.RuntimeTested));step("Source commit: "+r.Commit)
