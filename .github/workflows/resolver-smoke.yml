@@ -1,0 +1,54 @@
+name: Geodex public resolver smoke
+on:
+  workflow_dispatch:
+    inputs:
+      project_id:
+        description: Active reviewed test project ID
+        required: true
+        type: string
+  push:
+    branches: [main]
+    paths: ['.github/workflows/resolver-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  public-resolver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      PROJECT_ID: ${{ inputs.project_id || '831850126053739888' }}
+    steps:
+      - name: Verify exact identity lookup and authorization
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, os, re, urllib.request, urllib.error
+          origin="https://geodex-api.formline-app-d6e2.workers.dev/v1/projects/"
+          project=os.environ["PROJECT_ID"]
+          assert re.fullmatch(r"[1-9][0-9]{15,19}",project)
+          def get(path,method="GET"):
+              with urllib.request.urlopen(urllib.request.Request(origin+path,method=method),timeout=20) as response:
+                  return response.status, response.read()
+          _,body=get(project)
+          direct=json.loads(body)
+          assert direct["id"]==project and direct["status"]=="source-reviewed"
+          sha=direct["sha256"]
+          assert re.fullmatch(r"[a-f0-9]{64}",sha)
+          _,body=get("resolve/"+sha)
+          found=json.loads(body)
+          for key in ("id","name","modId","version","sha256","bytes","status","compiled","expiresAt"):
+              assert direct[key]==found[key],key
+          assert found["compiled"] is False
+          assert get("resolve/"+sha,"HEAD")== (200,b"")
+          def expect(path,method,status):
+              try:
+                  get(path,method)
+              except urllib.error.HTTPError as e:
+                  assert e.code==status,(e.code,status)
+              else:
+                  raise AssertionError("unexpected acceptance")
+          expect("resolve/"+"0"*64,"GET",404)
+          expect("resolve/"+sha,"POST",405)
+          expect(project+"/source","POST",401)
+          print("Verified exact ID reuse, read-only lookup, unknown source and authorization rejection:",project)
+          PY
