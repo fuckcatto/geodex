@@ -26,6 +26,14 @@ func compilerSetup(args []string)error{
  if len(args)!=1||args[0]!="setup"{return errors.New("usage: geodex compiler setup")}
  if runtime.GOOS!="windows"{return errors.New("managed compiler setup currently targets Windows")}
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Minute);defer cancel()
+ selected,e:=preferredEngine();if e!=nil{return e}
+ if selected=="docker"{
+  path,e:=exec.LookPath("docker");if e!=nil{return errors.New("Docker selected but not installed; install official Docker or select Podman explicitly")}
+  cli:=containerCLI{path:path}
+  if osType,e:=dockerOutput(ctx,cli,"info","--format","{{.OSType}}");e!=nil||osType!="linux"{return errors.New("Docker selected but its Linux engine is not ready. Start Docker, or explicitly select Podman before setup")}
+  step("Reusing the existing Docker Linux engine; no additional VM or package manager installation")
+  return prepareSelectedCompiler(ctx,cli)
+ }
  path,e:=exec.LookPath("podman")
  if e!=nil{
   winget,e:=exec.LookPath("winget");if e!=nil{return errors.New("WinGet is unavailable; install official Podman CLI first")}
@@ -49,10 +57,13 @@ func compilerSetup(args []string)error{
  if state,e=machineState(ctx,path);e!=nil||state!="running"{return errors.New("could not verify rootless compiler machine")}
  cli:=containerCLI{path:path,prefix:[]string{"--connection",managedMachine},podman:true}
  if osType,e:=dockerOutput(ctx,cli,"info","--format","{{.Host.OS}}");e!=nil||osType!="linux"{return errors.New("could not reach compiler machine")}
- if _,e=dockerOutput(ctx,cli,"image","inspect","--format","{{.Id}}",compilerTag);e!=nil{
+ return prepareSelectedCompiler(ctx,cli)
+}
+func prepareSelectedCompiler(ctx context.Context,cli containerCLI)error{
+ if _,e:=dockerOutput(ctx,cli,"image","inspect","--format","{{.Id}}",compilerTag);e!=nil{
   if e=ask("Download the pinned Geode SDK compiler image once?");e!=nil{return e}
   c:=cli.command(ctx,"pull",compilerTag);c.Stdout=os.Stdout;c.Stderr=os.Stderr;if e=c.Run();e!=nil{return e}
  }
- if _,e=preparedCompiler(ctx,cli,true);e!=nil{return e}
+ if _,e:=preparedCompiler(ctx,cli,true);e!=nil{return e}
  good("Compiler environment available. Native mod build still requires verification.");return nil
 }

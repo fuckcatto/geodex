@@ -36,6 +36,10 @@ jobs:
               print("Public health endpoint passed")
           except urllib.error.HTTPError as e:
               print("Health HTTP",e.code,"content-type",e.headers.get("Content-Type"),"CF-Ray",e.headers.get("CF-Ray"))
+              # Only expose a bounded error message on this unauthenticated public endpoint.
+              if (e.headers.get("Content-Type") or "").startswith("text/plain"):
+                  detail=e.read(256).decode("utf-8","replace")
+                  print("Public health error:",repr(detail))
               raise
           try:
               _,body=get(project)

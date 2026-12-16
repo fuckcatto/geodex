@@ -92,11 +92,22 @@ type containerCLI struct{path string; prefix []string; podman bool}
 func (c containerCLI) command(ctx context.Context,args ...string)*exec.Cmd {
  return exec.CommandContext(ctx,c.path,append(append([]string{},c.prefix...),args...)...)
 }
+func selectEngine(requested string, managed, dockerAvailable bool)(string,error){
+ switch requested {
+ case "docker","podman":return requested,nil
+ case "":if managed||!dockerAvailable{return "podman",nil};return "docker",nil
+ default:return "",errors.New("GEODEX_CONTAINER_ENGINE must be docker or podman")
+ }
+}
+func preferredEngine()(string,error){
+ requested:=os.Getenv("GEODEX_CONTAINER_ENGINE")
+ if requested!=""{return selectEngine(requested,false,false)}
+ _,e:=exec.LookPath("docker")
+ return selectEngine("",runtime.GOOS=="windows"&&managedMachineExists(),e==nil)
+}
 func containerEngine()(containerCLI,error){
  var c containerCLI
- name:=os.Getenv("GEODEX_CONTAINER_ENGINE")
- if name==""{name="docker";if runtime.GOOS=="windows"&&managedMachineExists(){name="podman"}else if _,e:=exec.LookPath(name);e!=nil{name="podman"}}
- if name!="docker"&&name!="podman"{return c,errors.New("GEODEX_CONTAINER_ENGINE must be docker or podman")}
+ name,e:=preferredEngine();if e!=nil{return c,e}
  path,e:=exec.LookPath(name);if e!=nil{return c,errors.New("local compiler missing; run geodex compiler setup on Windows")}
  c.path=path;c.podman=name=="podman"
  if c.podman&&runtime.GOOS=="windows"{

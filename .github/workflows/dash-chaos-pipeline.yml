@@ -1,0 +1,52 @@
+name: Geodex Dash Chaos offline pipeline
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'terminal/native/dash_chaos_integration_test.go'
+      - '.github/workflows/dash-chaos-pipeline.yml'
+      - 'projects/731850126053739885/**'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Run standalone Dash Chaos regression tests
+        run: |
+          set -eu
+          for name in engine feed queue respawn; do
+            g++ -std=c++23 -O2 "projects/731850126053739885/tests/$name.cpp" -o "$RUNNER_TEMP/dash-$name"
+            "$RUNNER_TEMP/dash-$name"
+            echo "$name passed"
+          done
+      - name: Prepare exact deterministic source without publishing
+        run: |
+          python - <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, "cloudflare")
+          from publish import package
+          raw,meta=package(Path("projects/731850126053739885"))
+          target=Path(os.environ["RUNNER_TEMP"])/"dash-chaos.zip"
+          target.write_bytes(raw)
+          Path(str(target)+".json").write_text(json.dumps(meta))
+          print(json.dumps(meta))
+          PY
+      - name: Fetch pinned official compiler image
+        run: docker pull ghcr.io/geode-sdk/geode@sha256:3265d199e2dcd3bc321fa5a0515671f850f1d53bfe8831fa7b44a90a3d9d64e0
+      - name: Exercise production CLI pipeline with local registry fixture
+        working-directory: terminal/native
+        env:
+          GEODEX_CONTAINER_ENGINE: docker
+          GEODEX_DASH_ARCHIVE: ${{ runner.temp }}/dash-chaos.zip
+        run: go test -v -run '^TestDashChaosOfflinePipeline$' -count=1 -timeout=45m .
