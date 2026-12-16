@@ -4,10 +4,10 @@
 
 An independent, AI-first toolkit for building Geometry Dash mods with Geode. Everything is hosted on GitHub; no dedicated backend.
 
-- [Agent entry point](https://fuckcatto.github.io/geodex/ai/) — give this to your AI.
+- [Agent entry point](https://geodex.work/ai/) — give this to your AI.
 - [Agent protocol](AGENTS.md) — source creation, compilation, verification and delivery.
 - [Terminal](terminal/README.md) — install, update, uninstall, rollback, doctor, list and logs.
 - [Registry](registry/README.md) — decimal-string project IDs and release metadata.
 - [Website source](index.html) — minimal Devcat branding, project lookup, tabs, copy buttons.
 
-Development preview. No published mod builds yet. [Website](https://fuckcatto.github.io/geodex/). No verified CLI install on a real Windows game yet. Official Geode: https://geode-sdk.org/. Geodex is not affiliated with Geode or RobTop.
+Development preview. No published mod builds yet. [Website](https://geodex.work/). No verified CLI install on a real Windows game yet. Official Geode: https://geode-sdk.org/. Geodex is not affiliated with Geode or RobTop.

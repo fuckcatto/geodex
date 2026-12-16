@@ -2,7 +2,7 @@
 Independent toolkit, not the official Geode SDK. Your task is to turn a user's mod idea into a verified package, not merely source code.
 
 ## Begin
-1. Read https://fuckcatto.github.io/geodex/ai/ and the linked knowledge pages.
+1. Read https://geodex.work/ai/ and the linked knowledge pages.
 2. Establish the user's target Geometry Dash version, Geode SDK version, OS/architecture and permitted source visibility. Public Geodex is not a place for private source, credentials, account tokens or personal data.
 3. If you lack authorized repository write or Actions access, report that precisely. A link grants no permissions. Never solicit a personal token in chat.
 4. Create a separate user-owned repo or a project directory under projects/<id> only with permission. Allocate a unique decimal string ID using cryptographic randomness (16–20 digits), check registry/projects/<id>.json and projects/<id> for collisions. Never convert it to a JS number.

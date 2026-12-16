@@ -35,7 +35,7 @@ PackageVersion: {version}
 PackageLocale: en-US
 Publisher: Geodex
 PackageName: Geodex
-PackageUrl: https://fuckcatto.github.io/geodex/
+PackageUrl: https://geodex.work/
 ShortDescription: Project-ID based mod management for Geometry Dash and Geode.
 License: See source repository
 ManifestType: defaultLocale

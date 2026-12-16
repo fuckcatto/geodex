@@ -27,6 +27,19 @@ class SiteTests(unittest.TestCase):
         self.assertNotIn('href="assets/site.css"',text)
         self.assertNotIn('src="assets/site.js"',text)
         self.assertIn('data:image/svg+xml,',text)
+    def test_canonical_domain(self):
+        old = 'https://' + 'fuckcatto.github.io' + '/geodex/'
+        domain = 'https://geodex.work/'
+        paths = ('index.html', 'assets/site.js', 'README.md', 'AGENTS.md', 'agent.md',
+                 'agents/chatgpt.md', 'agents/claude.md', 'agents/deepseek.md',
+                 'ai/chatgpt/index.html', 'ai/claude/index.html', 'ai/deepseek/index.html',
+                 'ai/reference/index.html', 'terminal/packaging/manifest.py')
+        for path in paths:
+            with self.subTest(path=path):
+                text = Path(path).read_text(encoding='utf-8')
+                self.assertNotIn(old, text)
+                self.assertIn(domain, text)
+        self.assertEqual(Path('CNAME').read_text().strip(), 'geodex.work')
     def test_ai_reference(self):
         text=Path('ai/reference/index.html').read_text()
         self.assertIn('Agent protocol',text)

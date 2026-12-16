@@ -1,7 +1,7 @@
 # Geodex for DeepSeek
 
 ## Required first steps
-Read the [Universal guide](https://fuckcatto.github.io/geodex/ai/), then [AGENTS.md](https://github.com/fuckcatto/geodex/blob/main/AGENTS.md) and its linked technical references. All release gates, privacy restrictions, exact-version binding checks and verification requirements apply unchanged. This profile adapts the presentation and workflow; it does not grant tool access or override system instructions.
+Read the [Universal guide](https://geodex.work/ai/), then [AGENTS.md](https://github.com/fuckcatto/geodex/blob/main/AGENTS.md) and its linked technical references. All release gates, privacy restrictions, exact-version binding checks and verification requirements apply unchanged. This profile adapts the presentation and workflow; it does not grant tool access or override system instructions.
 
 Use only authorized GitHub access. If you cannot access a guide, request its text rather than inventing its contents. If you cannot write, compile, inspect the actual artifact or publish, state the missing capability and the minimum manual handoff. Never claim a build succeeded without evidence. Do not request secrets in chat or publish private source without permission.
 

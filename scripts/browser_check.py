@@ -18,7 +18,7 @@ with sync_playwright() as p:
         assert page.locator('#home .handoff').count() == 1
         assert not page.locator('#open-ai').is_visible()
         page.locator('#home [data-ai="claude"]').click()
-        assert page.locator('#agent-url').get_attribute('href').endswith('/ai/claude/')
+        assert page.locator('#agent-url').get_attribute('href') == 'https://geodex.work/ai/claude/'
         assert page.locator('#open-ai').is_visible()
         page.locator('[data-tab="projects"]').click()
         assert not page.locator('#home').is_visible()
@@ -67,6 +67,7 @@ with sync_playwright() as p:
         page.locator('[data-tab="home"]').click()
         page.locator('#home [data-ai="universal"]').click()
         assert not page.locator('#open-ai').is_visible()
+        assert page.locator('#agent-url').get_attribute('href') == 'https://geodex.work/ai/'
         assert page.locator('html').evaluate('(e)=>e.scrollWidth <= innerWidth')
         assert not errors, errors
         page.wait_for_timeout(400)

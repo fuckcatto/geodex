@@ -44,7 +44,7 @@ form.addEventListener('submit',async e=>{
  }catch(err){if(token===generation)result.textContent='Could not load a valid registry record. Try again later.'}
 });
 
-const agentRoot='https://fuckcatto.github.io/geodex/';
+const agentRoot='https://geodex.work/';
 const aiGuides={universal:'ai/',claude:'ai/claude/',chatgpt:'ai/chatgpt/',deepseek:'ai/deepseek/'};
 const aiNames={universal:'your AI',claude:'Claude',chatgpt:'ChatGPT',deepseek:'DeepSeek'};
 const aiApps={claude:'https://claude.ai/new',chatgpt:'https://chatgpt.com/',deepseek:'https://chat.deepseek.com/'};
