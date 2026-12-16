@@ -44,8 +44,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Help failed' }
           & .\geodex.exe list
           if ($LASTEXITCODE -ne 0) { throw 'List failed' }
-          & .\geodex.exe resolve invalid
-          if ($LASTEXITCODE -eq 0) { throw 'Invalid ID accepted' }
+          $invalid = Start-Process -FilePath (Join-Path $PWD 'geodex.exe') -ArgumentList @('resolve','invalid') -Wait -PassThru -NoNewWindow
+          if ($invalid.ExitCode -ne 1) { throw "Unexpected invalid-ID exit code: $($invalid.ExitCode)" }
           (Get-FileHash geodex.exe -Algorithm SHA256).Hash.ToLowerInvariant() | Set-Content -Encoding ascii SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -138,3 +138,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Manifest commit failed' }
           git push origin HEAD:main
           if ($LASTEXITCODE -ne 0) { throw 'Manifest push failed; refusing to overwrite concurrent changes' }
+      - name: Verify actual public bucket command
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:SCOOP = Join-Path $env:RUNNER_TEMP 'geodex-scoop-test'
+          $env:SCOOP_GLOBAL = Join-Path $env:RUNNER_TEMP 'geodex-scoop-global'
+          $scoop = Join-Path $env:RUNNER_TEMP 'geodex-scoop-source/bin/scoop.ps1'
+          & $scoop bucket add geodex https://github.com/fuckcatto/geodex.git
+          if ($LASTEXITCODE -ne 0) { throw 'Public bucket add failed' }
+          & $scoop install geodex/geodex
+          if ($LASTEXITCODE -ne 0) { throw 'Public bucket installation failed' }
+          $shim = Join-Path $env:SCOOP 'shims/geodex.exe'
+          if (-not (Test-Path $shim)) { throw 'Public bucket shim missing' }
+          $version = & $shim --version
+          if ($LASTEXITCODE -ne 0 -or ($version | Select-Object -Last 1).Trim() -ne $env:PREVIEW_VERSION) { throw 'Public bucket version failed' }
+          & $scoop uninstall geodex
+          if ($LASTEXITCODE -ne 0 -or (Test-Path $shim)) { throw 'Public bucket removal failed' }
