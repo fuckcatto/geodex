@@ -1,5 +1,5 @@
 'use strict';
-const tabs=['home','agent','terminal','docs'];
+const tabs=['home','agent','terminal','docs','projects'];
 function route(){
  const id=location.hash.slice(1);const current=tabs.includes(id)?id:'home';
  document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==current);
@@ -54,6 +54,4 @@ function selectAI(provider){
 }
 document.querySelectorAll('[data-ai]').forEach(b=>b.addEventListener('click',()=>selectAI(b.dataset.ai)));
 document.querySelectorAll('[data-copy-href]').forEach(b=>b.addEventListener('click',()=>copy(document.getElementById(b.dataset.copyHref).href)));
-const lookupButton=document.getElementById('show-lookup'),lookup=document.getElementById('lookup');
-lookupButton.addEventListener('click',()=>{lookup.hidden=!lookup.hidden;lookupButton.setAttribute('aria-expanded',String(!lookup.hidden));if(!lookup.hidden)document.getElementById('project-id').focus();});
 selectAI('universal');

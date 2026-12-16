@@ -12,11 +12,14 @@ with sync_playwright() as p:
         assert page.locator('body').evaluate('(e)=>getComputedStyle(e).display') == 'flex'
         assert page.locator('.top').evaluate('(e)=>getComputedStyle(e).display') == 'grid'
         assert not page.locator('#lookup').is_visible()
+        assert page.locator('#home h1').inner_text() == 'geodex.'
+        assert page.locator('#home .hero img').count() == 0
         assert not page.locator('#open-ai').is_visible()
         page.locator('[data-ai="claude"]').click()
         assert page.locator('#agent-url').get_attribute('href').endswith('/ai/claude/')
         assert page.locator('#open-ai').is_visible()
-        page.locator('#show-lookup').click()
+        page.locator('[data-tab="projects"]').click()
+        assert not page.locator('#home').is_visible()
         assert page.locator('#lookup').is_visible()
         page.locator('#project-id').fill('bad')
         page.locator('#lookup-form button').click()
