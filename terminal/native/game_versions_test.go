@@ -11,7 +11,7 @@ import (
 func TestGameTimestamp(t *testing.T){
  // Minimal COFF PE image: no code, only a file header.
  p:=filepath.Join(t.TempDir(),"GeometryDash.exe")
- b:=make([]byte,88);b[0]='M';b[1]='Z';binary.LittleEndian.PutUint32(b[60:],64);copy(b[64:],[]byte("PE\x00\x00"));binary.LittleEndian.PutUint16(b[68:],0x8664);binary.LittleEndian.PutUint32(b[72:],1792203143)
+ b:=make([]byte,128);b[0]='M';b[1]='Z';binary.LittleEndian.PutUint32(b[60:],64);copy(b[64:],[]byte("PE\x00\x00"));binary.LittleEndian.PutUint16(b[68:],0x8664);binary.LittleEndian.PutUint32(b[72:],1792203143)
  if e:=os.WriteFile(p,b,0600);e!=nil{t.Fatal(e)}
  if v,e:=detectGameVersion(p);e!=nil||v!="2.2091"{t.Fatal(v,e)}
  binary.LittleEndian.PutUint32(b[72:],1);if e:=os.WriteFile(p,b,0600);e!=nil{t.Fatal(e)}
