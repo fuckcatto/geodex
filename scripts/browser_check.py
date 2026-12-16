@@ -35,8 +35,32 @@ with sync_playwright() as p:
         assert page.locator('#docs').is_visible()
         assert page.locator('#docs .human-commands > div').count() == 7
         assert not page.locator('#docs .human-commands').is_visible()
+        page.wait_for_timeout(400)
+        accordion=page.locator('#docs details').first
+        measurement=accordion.evaluate("""async e => {
+            const height=()=>e.getBoundingClientRect().height;
+            const start=height();
+            e.querySelector('summary').click();
+            await new Promise(r=>setTimeout(r,80));
+            const middle=height();
+            await new Promise(r=>setTimeout(r,400));
+            const end=height();
+            e.querySelector('summary').click();
+            await new Promise(r=>setTimeout(r,80));
+            const closing=height();
+            await new Promise(r=>setTimeout(r,400));
+            return {start,middle,end,closing,closed:height(),open:e.open};
+        }""")
+        assert measurement['start'] < measurement['middle'] < measurement['end'], measurement
+        assert measurement['start'] < measurement['closing'] < measurement['end'], measurement
+        assert abs(measurement['closed']-measurement['start']) < 2 and not measurement['open'], measurement
         page.locator('#docs details summary').first.click()
+        page.wait_for_timeout(400)
         assert page.locator('#docs .human-commands').is_visible()
+        page.emulate_media(reduced_motion='reduce')
+        page.locator('#docs details summary').first.click()
+        assert not page.locator('#docs .human-commands').is_visible()
+        page.emulate_media(reduced_motion='no-preference')
         assert page.locator('#docs a[href*="knowledge/"]').count() == 0
         assert not page.locator('#home').is_visible()
         page.locator('[data-tab="home"]').click()

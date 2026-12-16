@@ -11,6 +11,18 @@
 
 /* Motion polish: small, quick transitions; no layout redesign. */
 .page:not([hidden]){animation:none}.top .nav-install{display:inline-flex;align-items:center;gap:5px}.nav-install svg{width:15px;height:15px}.top nav a{position:relative;transition:color .22s ease}.top nav a::after{content:'';position:absolute;bottom:-6px;left:50%;width:0;height:1px;background:#aaa;transform:translateX(-50%);transition:width .25s cubic-bezier(.22,1,.36,1)}.top nav a[aria-current=page]::after{width:18px}.ai-options button,.icon-action,.primary,.term-copy,.doc-navigation>a,.home-features a{transition:background .22s ease,color .22s ease,transform .22s cubic-bezier(.22,1,.36,1),opacity .22s ease}.ai-options button:active,.icon-action:active,.primary:active,.term-copy:active{transform:scale(.96)}.home-features a:hover{transform:translateY(-3px)}.doc-navigation>a:hover>svg:last-child{transform:translate(2px,-2px)}.doc-navigation>a>svg:last-child{transition:transform .22s ease}.doc-expand[open]>:not(summary){animation:unfold .3s cubic-bezier(.22,1,.36,1) both}.doc-expand summary::after{transition:transform .25s ease}.doc-expand[open] summary::after{transform:rotate(180deg)}.result{animation:unfold .3s cubic-bezier(.22,1,.36,1) both}.terminal-line code{user-select:all}.terminal-body{padding:18px}.terminal-line{padding:0}.top nav a{white-space:nowrap}@keyframes unfold{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;transform:none!important}}
+
+/* Animate the accordion's real layout height, not just its contents. */
+html{scrollbar-gutter:stable}
+.doc-expand{box-sizing:border-box;overflow-anchor:none}
+.doc-expand[data-animating]{overflow:hidden}
+.doc-expand[open]>:not(summary){animation:none}
+.doc-expand summary::after{content:'+';transform:none;transition:transform .32s cubic-bezier(.22,1,.36,1)}
+.doc-expand[open] summary::after{content:'+';transform:rotate(45deg)}
+.doc-expand[data-closing] summary::after{transform:rotate(0deg)}
+.doc-expand summary{min-height:43px}
+.doc-expand summary:hover{color:#fff;transition:color .2s ease}
+@media(prefers-reduced-motion:reduce){html{scrollbar-gutter:auto}.doc-expand[open] summary::after{content:'−'}}
 </style></head><body><header class="top"><a class="brand" href="#home"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%3Ccircle%20cx%3D%2248%22%20cy%3D%2248%22%20r%3D%2244%22%20fill%3D%22%23f1f1f1%22%2F%3E%3Cpath%20fill%3D%22%230d0d0d%22%20d%3D%22M24%2035c-3-7-2-14%200-20%208%201%2015%205%2020%209%205-1%2010-1%2015%200%205-4%2012-8%2020-9%202%207%202%2014-1%2020%204%205%206%2011%206%2017%200%2014-10%2023-27%2025v15H39V77C22%2075%2012%2066%2012%2052c0-7%204-13%2012-17Z%22%2F%3E%3Cpath%20d%3D%22M40%2087c-12%200-17-7-21-13-2-3-5-5-9-4%22%20fill%3D%22none%22%20stroke%3D%22%230d0d0d%22%20stroke-width%3D%226%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M56%2085c14%204%2026-2%2023-13-2-7-8-8-5-16%22%20fill%3D%22none%22%20stroke%3D%22%23f1f1f1%22%20stroke-width%3D%229%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M56%2085c14%204%2026-2%2023-13-2-7-8-8-5-16%22%20fill%3D%22none%22%20stroke%3D%22%230d0d0d%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22m67%2057%2012-13%203%2017-7-4Z%22%20fill%3D%22%230d0d0d%22%20stroke%3D%22%23f1f1f1%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="" width="33" height="33"><strong>geodex.</strong></a><nav aria-label="Navigation"><a href="#home" data-tab="home">Home</a><a href="#terminal" data-tab="terminal">Install Geodex</a><a href="#docs" data-tab="docs">Docs</a><a href="#projects" data-tab="projects">Projects</a></nav><a class="repo" href="https://github.com/fuckcatto/geodex" aria-label="GitHub repository">GitHub <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></svg></a></header><main>
 <section id="home" class="page"><div class="home-inner">
 <div class="hero"><h1>geodex.</h1><p>Imagine it. Play it.</p></div>
@@ -79,4 +91,50 @@ function selectAI(provider){
 document.querySelectorAll('[data-ai]').forEach(b=>b.addEventListener('click',()=>{selectAI(b.dataset.ai);if(!matchMedia('(prefers-reduced-motion: reduce)').matches){const link=document.getElementById('agent-url');if(link.animate)link.animate([{opacity:.35,transform:'translateY(2px)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'ease-out'});}}));
 document.querySelectorAll('[data-copy-href]').forEach(b=>b.addEventListener('click',()=>copy(document.getElementById(b.dataset.copyHref).href)));
 selectAI('universal');
+
+/* Native details semantics, with measured height transitions in both directions. */
+document.querySelectorAll('.doc-expand').forEach(details=>{
+ const summary=details.querySelector('summary');
+ const motion=matchMedia('(prefers-reduced-motion: reduce)');
+ let animation=null, target=details.open;
+ function finish(open){
+  details.open=open;
+  details.style.height='';
+  details.removeAttribute('data-animating');
+  details.removeAttribute('data-closing');
+ }
+ summary.addEventListener('click',event=>{
+  if(motion.matches||typeof details.animate!=='function'){
+   if(animation){animation.cancel();animation=null;finish(target);}
+   return;
+  }
+  event.preventDefault();
+  const next=animation?!target:!details.open;
+  const start=details.getBoundingClientRect().height;
+  const summaryHeight=summary.getBoundingClientRect().height;
+  const borderHeight=details.offsetHeight-details.clientHeight;
+  if(animation){animation.cancel();animation=null;}
+  target=next;
+  details.style.height='';
+  details.open=true;
+  details.setAttribute('data-animating','');
+  if(next)details.removeAttribute('data-closing');else details.setAttribute('data-closing','');
+  const end=next?details.getBoundingClientRect().height:summaryHeight+borderHeight;
+  details.style.height=start+'px';
+  const current=details.animate([{height:start+'px'},{height:end+'px'}],{
+   duration:Math.abs(start-end)<1?0:360,
+   easing:'cubic-bezier(.22,1,.36,1)',fill:'both'
+  });
+  animation=current;
+  current.onfinish=()=>{
+   if(animation!==current)return;
+   animation=null;
+   finish(next);
+   current.cancel();
+  };
+ });
+ motion.addEventListener('change',()=>{
+  if(motion.matches&&animation){animation.cancel();animation=null;finish(target);}
+ });
+});
 </script></body></html>

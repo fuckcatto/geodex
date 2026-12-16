@@ -11,3 +11,15 @@
 
 /* Motion polish: small, quick transitions; no layout redesign. */
 .page:not([hidden]){animation:none}.top .nav-install{display:inline-flex;align-items:center;gap:5px}.nav-install svg{width:15px;height:15px}.top nav a{position:relative;transition:color .22s ease}.top nav a::after{content:'';position:absolute;bottom:-6px;left:50%;width:0;height:1px;background:#aaa;transform:translateX(-50%);transition:width .25s cubic-bezier(.22,1,.36,1)}.top nav a[aria-current=page]::after{width:18px}.ai-options button,.icon-action,.primary,.term-copy,.doc-navigation>a,.home-features a{transition:background .22s ease,color .22s ease,transform .22s cubic-bezier(.22,1,.36,1),opacity .22s ease}.ai-options button:active,.icon-action:active,.primary:active,.term-copy:active{transform:scale(.96)}.home-features a:hover{transform:translateY(-3px)}.doc-navigation>a:hover>svg:last-child{transform:translate(2px,-2px)}.doc-navigation>a>svg:last-child{transition:transform .22s ease}.doc-expand[open]>:not(summary){animation:unfold .3s cubic-bezier(.22,1,.36,1) both}.doc-expand summary::after{transition:transform .25s ease}.doc-expand[open] summary::after{transform:rotate(180deg)}.result{animation:unfold .3s cubic-bezier(.22,1,.36,1) both}.terminal-line code{user-select:all}.terminal-body{padding:18px}.terminal-line{padding:0}.top nav a{white-space:nowrap}@keyframes unfold{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;transform:none!important}}
+
+/* Animate the accordion's real layout height, not just its contents. */
+html{scrollbar-gutter:stable}
+.doc-expand{box-sizing:border-box;overflow-anchor:none}
+.doc-expand[data-animating]{overflow:hidden}
+.doc-expand[open]>:not(summary){animation:none}
+.doc-expand summary::after{content:'+';transform:none;transition:transform .32s cubic-bezier(.22,1,.36,1)}
+.doc-expand[open] summary::after{content:'+';transform:rotate(45deg)}
+.doc-expand[data-closing] summary::after{transform:rotate(0deg)}
+.doc-expand summary{min-height:43px}
+.doc-expand summary:hover{color:#fff;transition:color .2s ease}
+@media(prefers-reduced-motion:reduce){html{scrollbar-gutter:auto}.doc-expand[open] summary::after{content:'−'}}

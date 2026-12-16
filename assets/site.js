@@ -59,3 +59,49 @@ function selectAI(provider){
 document.querySelectorAll('[data-ai]').forEach(b=>b.addEventListener('click',()=>{selectAI(b.dataset.ai);if(!matchMedia('(prefers-reduced-motion: reduce)').matches){const link=document.getElementById('agent-url');if(link.animate)link.animate([{opacity:.35,transform:'translateY(2px)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'ease-out'});}}));
 document.querySelectorAll('[data-copy-href]').forEach(b=>b.addEventListener('click',()=>copy(document.getElementById(b.dataset.copyHref).href)));
 selectAI('universal');
+
+/* Native details semantics, with measured height transitions in both directions. */
+document.querySelectorAll('.doc-expand').forEach(details=>{
+ const summary=details.querySelector('summary');
+ const motion=matchMedia('(prefers-reduced-motion: reduce)');
+ let animation=null, target=details.open;
+ function finish(open){
+  details.open=open;
+  details.style.height='';
+  details.removeAttribute('data-animating');
+  details.removeAttribute('data-closing');
+ }
+ summary.addEventListener('click',event=>{
+  if(motion.matches||typeof details.animate!=='function'){
+   if(animation){animation.cancel();animation=null;finish(target);}
+   return;
+  }
+  event.preventDefault();
+  const next=animation?!target:!details.open;
+  const start=details.getBoundingClientRect().height;
+  const summaryHeight=summary.getBoundingClientRect().height;
+  const borderHeight=details.offsetHeight-details.clientHeight;
+  if(animation){animation.cancel();animation=null;}
+  target=next;
+  details.style.height='';
+  details.open=true;
+  details.setAttribute('data-animating','');
+  if(next)details.removeAttribute('data-closing');else details.setAttribute('data-closing','');
+  const end=next?details.getBoundingClientRect().height:summaryHeight+borderHeight;
+  details.style.height=start+'px';
+  const current=details.animate([{height:start+'px'},{height:end+'px'}],{
+   duration:Math.abs(start-end)<1?0:360,
+   easing:'cubic-bezier(.22,1,.36,1)',fill:'both'
+  });
+  animation=current;
+  current.onfinish=()=>{
+   if(animation!==current)return;
+   animation=null;
+   finish(next);
+   current.cancel();
+  };
+ });
+ motion.addEventListener('change',()=>{
+  if(motion.matches&&animation){animation.cancel();animation=null;finish(target);}
+ });
+});
