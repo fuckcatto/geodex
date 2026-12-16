@@ -1,6 +1,8 @@
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import unquote
+import re
 class Page(HTMLParser):
     def __init__(self):
         super().__init__(); self.ids=set(); self.duplicates=set(); self.assets=[]
@@ -27,6 +29,15 @@ class SiteTests(unittest.TestCase):
         self.assertNotIn('href="assets/site.css"',text)
         self.assertNotIn('src="assets/site.js"',text)
         self.assertIn('data:image/svg+xml,',text)
+    def test_approved_cat_icon(self):
+        icon = Path('assets/devcat-v3.svg').read_text(encoding='utf-8')
+        self.assertEqual(icon, Path('assets/devcat.svg').read_text(encoding='utf-8'))
+        self.assertIn('viewBox="0 0 128 128"', icon)
+        self.assertIn('stroke-width="2.15"', icon)
+        self.assertNotIn('<circle', icon)
+        html = Path('index.html').read_text(encoding='utf-8')
+        embeds = re.findall(r'data:image/svg\+xml,([^"]+)', html)
+        self.assertEqual(sum(unquote(e) == icon for e in embeds), 2)
     def test_canonical_domain(self):
         old = 'https://' + 'fuckcatto.github.io' + '/geodex/'
         domain = 'https://geodex.work/'
