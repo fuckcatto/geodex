@@ -15,6 +15,7 @@ func compilerStatus()error{
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel()
  selected,e:=preferredEngine();if e!=nil{return e}
  step("Selected engine: "+selected)
+ if selected=="podman"&&runtime.GOOS=="windows"{if e=windowsWSLPreflight(ctx);e!=nil{return e}}
  path,e:=exec.LookPath(selected);if e!=nil{return fmt.Errorf("%s is not installed; run geodex compiler setup on Windows",selected)}
  cli:=containerCLI{path:path,podman:selected=="podman"}
  if cli.podman&&runtime.GOOS=="windows"{

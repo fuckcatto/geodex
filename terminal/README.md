@@ -35,3 +35,6 @@ Windows detection reads the Geometry Dash PE build timestamp using the official 
 
 ### Development candidate: cross-project upgrades
 Use `geodex upgrade <installed-id> <new-source-id>` to replace a managed mod with a separately reviewed source ID of the same mod. The first installation ID remains the management handle; `list` and `status` show the active source ID. The original package is verified and retained for offline `geodex rollback <installed-id>`. Unknown ownership, different mod identity, incompatible game/loader or declined consent block replacement. Setup now checks WSL status before creating a Podman machine. It never enables Windows features or reboots automatically. This candidate is not yet distributed via Scoop.
+
+### v0.1.4 candidate
+The release gate compiles two distinct first-party versions in the pinned offline compiler, installs the first into a mock game directory, upgrades to the second immutable ID, verifies the original backup, rolls back and uninstalls. Compiler status includes the Windows WSL prerequisite for managed Podman. Actual clean Windows provisioning and in-game runtime remain separate gates; these are not yet verified by this test.

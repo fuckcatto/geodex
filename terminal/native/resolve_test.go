@@ -23,7 +23,7 @@ func resolutionFixture(t *testing.T, sourceStatus, legacyStatus int, invalidSour
  t.Cleanup(func(){client=old})
  client=&http.Client{Transport:resolutionTransport(func(req *http.Request)(*http.Response,error){
   calls++
-  if req.UserAgent()!="Geodex-CLI/0.1.3 (+https://geodex.work/)"{t.Fatalf("missing descriptive client identification: %q",req.UserAgent())}
+  if req.UserAgent()!="Geodex-CLI/0.1.4 (+https://geodex.work/)"{t.Fatalf("missing descriptive client identification: %q",req.UserAgent())}
   status:=legacyStatus;var value any=r
   switch req.URL.Hostname(){
   case "geodex-api.formline-app-d6e2.workers.dev":status=sourceStatus;value=s

@@ -8,6 +8,7 @@ import (
  "os"
  "path/filepath"
  "testing"
+ "strings"
 )
 
 // Opt-in integration test: invokes the exact production compiler path on a
@@ -15,7 +16,45 @@ import (
 func TestOfflineCompilerIntegration(t *testing.T){
  if os.Getenv("GEODEX_TEST_COMPILER")!="1"{t.Skip("requires official compiler image and local container engine")}
  dir:=t.TempDir()
- path:=filepath.Join(dir,"fixture.zip")
+ s,path:=compiledFixture(t,dir,"831850126053739887","v1.0.0")
+ engine,e:=containerEngine();if e!=nil{t.Fatal(e)}
+ ctx,cancel:=context.WithTimeout(context.Background(),20*time.Minute);defer cancel()
+ start:=time.Now()
+ if _,e=preparedCompiler(ctx,engine,false);e!=nil{t.Fatal(e)}
+ if e=compilerStatus();e!=nil{t.Fatal("prepared compiler readiness check failed",e)}
+ t.Logf("BENCH prepared SDK: %s",time.Since(start))
+ r:=compileFixture(t,s,dir,path)
+ start=time.Now()
+ cached,ok:=readBuildCache(s,dir);if !ok||cached.SHA!=r.SHA{t.Fatal("verified cache miss")};t.Logf("BENCH verified cache hit: %s",time.Since(start))
+ mods:=filepath.Join(dir,"mock-game","geode","mods");if e=os.MkdirAll(mods,0700);e!=nil{t.Fatal(e)}
+ state:=filepath.Join(dir,"state.json")
+ gameClosed:=func()error{return nil}
+ if e=deployChecked(r,mods,dir,state,nil,false,gameClosed);e!=nil{t.Fatal(e)}
+ target:=filepath.Join(mods,r.ModID+".geode")
+ if e=verify(target,r);e!=nil{t.Fatal(e)}
+ installed,e:=loadState(state);if e!=nil||installed==nil||installed.Current.SHA!=r.SHA{t.Fatal("installation receipt missing",e)}
+ next,nextPath:=compiledFixture(t,dir,"831850126053739889","v1.1.0")
+ if e=validateUpgrade(installed,next);e!=nil{t.Fatal(e)}
+ newer:=compileFixture(t,next,dir,nextPath)
+ if newer.SHA==r.SHA||newer.SourceSHA==r.SourceSHA||newer.Version==r.Version{t.Fatal("expected two distinct compiled mod versions")}
+ if e=deployChecked(newer,mods,dir,state,installed,false,gameClosed);e!=nil{t.Fatal(e)}
+ upgraded,e:=loadState(state);if e!=nil||upgraded==nil||upgraded.Previous==nil||upgraded.Current.ID!=newer.ID||upgraded.Previous.ID!=r.ID||upgraded.AnchorID!=r.ID{t.Fatal("bad upgraded receipt",e)}
+ if e=validateInstalledState(upgraded,r.ID);e!=nil{t.Fatal(e)}
+ if e=verify(target,newer);e!=nil{t.Fatal(e)}
+ if e=verify(filepath.Join(dir,r.SHA+".geode"),r);e!=nil{t.Fatal("old package backup",e)}
+ if e=deployChecked(r,mods,dir,state,upgraded,true,gameClosed);e!=nil{t.Fatal(e)}
+ restored,e:=loadState(state);if e!=nil||restored==nil||restored.Previous==nil||restored.Current.ID!=r.ID||restored.Previous.ID!=newer.ID{t.Fatal("bad rollback receipt",e)}
+ if e=verify(target,r);e!=nil{t.Fatal(e)}
+ if e=validateInstalledState(restored,r.ID);e!=nil{t.Fatal(e)}
+ if e=uninstallChecked(restored,mods,dir,state,gameClosed);e!=nil{t.Fatal(e)}
+ if _,e=os.Stat(target);!os.IsNotExist(e){t.Fatal("mock uninstall left package",e)}
+ if _,e=os.Stat(state);!os.IsNotExist(e){t.Fatal("mock uninstall left state",e)}
+ t.Logf("COMPILED UPGRADE AND ROLLBACK VERIFIED: %s %s SHA-256 %s -> %s %s SHA-256 %s -> original; mock game only; verified removal",r.ID,r.Version,r.SHA,newer.ID,newer.Version,newer.SHA)
+}
+
+func compiledFixture(t *testing.T,dir,id,version string)(SourceRecord,string){
+ t.Helper()
+ path:=filepath.Join(dir,id+".zip")
  f,e:=os.Create(path);if e!=nil{t.Fatal(e)}
  z:=zip.NewWriter(f)
  files:=map[string]string{
@@ -24,34 +63,24 @@ func TestOfflineCompilerIntegration(t *testing.T){
  "src/main.cpp":"#include <Geode/Geode.hpp>\nusing namespace geode::prelude;\n\u0024execute { log::info(\"Geodex compiler smoke test\"); }\n",
  "about.md":"First-party compile-only test. No hooks or gameplay changes.\n",
  }
- for name,body:=range files{w,e:=z.Create(name);if e!=nil{t.Fatal(e)};if _,e=w.Write([]byte(body));e!=nil{t.Fatal(e)}}
+ files["mod.json"]=strings.ReplaceAll(files["mod.json"],"v1.0.0",version)
+ files["CMakeLists.txt"]=strings.ReplaceAll(files["CMakeLists.txt"],"1.0.0",norm(version))
+ files["src/main.cpp"]=strings.ReplaceAll(files["src/main.cpp"],"compiler smoke test","compiler smoke test "+version)
+ for _,name:=range []string{"CMakeLists.txt","mod.json","src/main.cpp","about.md"}{body:=files[name];w,e:=z.Create(name);if e!=nil{t.Fatal(e)};if _,e=w.Write([]byte(body));e!=nil{t.Fatal(e)}}
  logo,e:=base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG1sAAAAASUVORK5CYII=");if e!=nil{t.Fatal(e)}
  w,e:=z.Create("logo.png");if e!=nil{t.Fatal(e)};if _,e=w.Write(logo);e!=nil{t.Fatal(e)}
  if e=z.Close();e!=nil{t.Fatal(e)};if e=f.Close();e!=nil{t.Fatal(e)}
  h,e:=hash(path);if e!=nil{t.Fatal(e)};st,e:=os.Stat(path);if e!=nil{t.Fatal(e)}
- s:=SourceRecord{Record:Record{Schema:1,ID:"831850126053739887",Name:"Geodex Compiler Smoke",ModID:"geodex.smoke",Version:"v1.0.0",GD:"2.2091",Geode:"6.0.0",Platform:"win",SHA:h},Bytes:st.Size()}
- engine,e:=containerEngine();if e!=nil{t.Fatal(e)}
- ctx,cancel:=context.WithTimeout(context.Background(),20*time.Minute);defer cancel()
+ return SourceRecord{Record:Record{Schema:1,ID:id,Name:"Geodex Compiler Smoke",ModID:"geodex.smoke",Version:version,GD:"2.2091",Geode:"6.0.0",Platform:"win",SHA:h},Bytes:st.Size()},path
+}
+func compileFixture(t *testing.T,s SourceRecord,dir,path string)Record{
+ t.Helper()
  start:=time.Now()
- if _,e=preparedCompiler(ctx,engine,false);e!=nil{t.Fatal(e)}
- if e=compilerStatus();e!=nil{t.Fatal("prepared compiler readiness check failed",e)}
- t.Logf("BENCH prepared SDK: %s",time.Since(start))
- start=time.Now()
  r,e:=compileArchive(s,dir,path)
  if e!=nil{if log,err:=os.ReadFile(filepath.Join(dir,"build.log"));err==nil{t.Log(string(log))};t.Fatal(e)}
- t.Logf("BENCH uncached offline build: %s",time.Since(start))
  if e=verify(filepath.Join(dir,r.SHA+".geode"),r);e!=nil{t.Fatal(e)}
- start=time.Now()
- cached,ok:=readBuildCache(s,dir);if !ok||cached.SHA!=r.SHA{t.Fatal("verified cache miss")};t.Logf("BENCH verified cache hit: %s",time.Since(start))
- mods:=filepath.Join(dir,"mock-game","geode","mods");if e=os.MkdirAll(mods,0700);e!=nil{t.Fatal(e)}
- state:=filepath.Join(dir,"state.json")
- if e=deployChecked(r,mods,dir,state,nil,false,func()error{return nil});e!=nil{t.Fatal(e)}
- if e=verify(filepath.Join(mods,r.ModID+".geode"),r);e!=nil{t.Fatal(e)}
- installed,e:=loadState(state);if e!=nil||installed==nil||installed.Current.SHA!=r.SHA{t.Fatal("installation receipt missing",e)}
- if e=uninstallChecked(installed,mods,dir,state,func()error{return nil});e!=nil{t.Fatal(e)}
- if _,e=os.Stat(filepath.Join(mods,r.ModID+".geode"));!os.IsNotExist(e){t.Fatal("mock uninstall left package",e)}
- if _,e=os.Stat(state);!os.IsNotExist(e){t.Fatal("mock uninstall left state",e)}
- t.Log("Real offline package SHA-256:",r.SHA,"compiler image:",r.BuildImage,"mock installation and removal verified")
+ t.Logf("BENCH uncached offline build %s: %s",r.Version,time.Since(start))
+ return r
 }
 
 func TestCloudflareIDIntegration(t *testing.T){

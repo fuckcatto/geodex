@@ -3,6 +3,7 @@ package main
 import (
  "context"
  "errors"
+ "fmt"
  "os"
  "os/exec"
  "runtime"
@@ -82,7 +83,7 @@ func awaitManagedMachine(ctx context.Context,path string)error{
 func windowsWSLPreflight(ctx context.Context)error{
  path,e:=exec.LookPath("wsl.exe");if e!=nil{return errors.New("WSL is unavailable; enable official WSL2 support before Podman setup")}
  check,cancel:=context.WithTimeout(ctx,15*time.Second);defer cancel()
- if e=exec.CommandContext(check,path,"--status").Run();e!=nil{return errors.New("WSL status check failed; run wsl --status and complete Windows prerequisites before Podman setup")}
+ if e=exec.CommandContext(check,path,"--status").Run();e!=nil{return fmt.Errorf("WSL status check failed: %w; run wsl --status and complete Windows prerequisites before Podman setup",e)}
  good("WSL status check passed; VM initialization still requires verification")
  return nil
 }

@@ -56,3 +56,13 @@ class PublisherTests(unittest.TestCase):
                 self.assertIsNone(resolve_existing(meta))
             with patch("publish.urllib.request.urlopen",side_effect=HTTPError("url",503,"unavailable",{},None)):
                 with self.assertRaises(HTTPError):resolve_existing(meta)
+
+    def test_review_hash_change_blocks_before_network(self):
+        from publish import publish
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);self.fixture(p);_,meta=package(p)
+            (p/"src.cpp").write_text("// changed after review")
+            with patch("publish.resolve_existing",side_effect=AssertionError("lookup before hash check")), patch("publish.call",side_effect=AssertionError("reservation before hash check")):
+                with self.assertRaisesRegex(ValueError,"reviewed source hash changed"):
+                    publish(p,1,expected_sha=meta["sha256"])

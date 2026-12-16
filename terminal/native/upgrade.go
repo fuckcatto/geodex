@@ -28,7 +28,6 @@ func validateUpgrade(old *State,s SourceRecord)error{
  return nil
 }
 func upgradeProject(states,id,next string)error{
- if id==next{return errors.New("use a distinct reviewed replacement source ID")}
  mods,e:=findMods();if e!=nil{return e}
  if e=closed();e!=nil{return e}
  dir:=filepath.Join(states,id)

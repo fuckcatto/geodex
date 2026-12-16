@@ -17,3 +17,6 @@ After migration 003 and resolver deployment, GET /v1/projects/resolve/<sha256> r
 
 ## HTTP client identification
 The CLI, publisher and resolver smoke workflow identify themselves with descriptive Geodex User-Agent headers rather than default library identifiers. Cloudflare documents this for error 1010 on workers.dev. It does not change access policy, reservation authorization or quota checks. See https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/ .
+
+### Bind review to the archive
+The publisher accepts `--expected-sha256` with the explicit publication flag. Use the SHA-256 from a reviewed dry run; a changed archive fails before any lookup, credentials or reservation. This is an additional optional review binding, not a replacement for authorization, source review or the storage limits. A successful lookup or source publication is not game runtime verification.

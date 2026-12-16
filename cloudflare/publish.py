@@ -108,8 +108,10 @@ def resolve_existing(meta):
         if found.get(key)!=meta[key]: raise RuntimeError("existing project identity mismatch")
     return found
 
-def publish(root,days,project_id=None):
+def publish(root,days,project_id=None,expected_sha=None):
     raw,meta=package(root)
+    if expected_sha is not None and (not re.fullmatch(r"[a-f0-9]{64}",expected_sha) or meta["sha256"]!=expected_sha):
+        raise ValueError("reviewed source hash changed; review the exact new archive before publication")
     if days!=1: raise ValueError("retention is 24 hours after last download")
     existing=resolve_existing(meta)
     if existing: return existing
@@ -153,14 +155,16 @@ if __name__=="__main__":
     p.add_argument("--resolve",action="store_true",help="Read-only lookup of identical reviewed source")
     p.add_argument("--existing-id",help="Maintainer-confirmed unpublished legacy ID")
     p.add_argument("--days",type=int,default=TTL_DAYS)
+    p.add_argument("--expected-sha256",help="Bind publication to the exact reviewed archive fingerprint from the dry run")
     p.add_argument("--publish-reviewed-public-source",action="store_true",help="Confirm source was reviewed and explicitly authorized for public distribution")
     args=p.parse_args()
+    if args.expected_sha256 and not args.publish_reviewed_public_source: p.error("--expected-sha256 requires explicit publication consent")
     if args.resolve:
         if args.publish_reviewed_public_source or args.existing_id: p.error("--resolve is read-only")
         _,meta=package(args.source)
         print(json.dumps(resolve_existing(meta) or {"status":"not-registered","sha256":meta["sha256"]},indent=2))
     elif args.publish_reviewed_public_source:
-        print(json.dumps(publish(args.source,args.days,args.existing_id),indent=2))
+        print(json.dumps(publish(args.source,args.days,args.existing_id,args.expected_sha256),indent=2))
     else:
         raw,meta=package(args.source)
         print(json.dumps(meta,indent=2))
