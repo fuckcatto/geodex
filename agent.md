@@ -1,11 +1,12 @@
 # geodex. — Agent entry point
 
-Give an AI with GitHub access this file's raw URL, then describe your mod. Read [AGENTS.md](https://github.com/fuckcatto/geodex/blob/main/AGENTS.md) first; it defines the protocol. The following pages are required reading, not optional marketing copy.
+Give an AI with GitHub access the [Geodex agent page](https://fuckcatto.github.io/geodex/ai/), then describe your mod. Read [AGENTS.md](https://github.com/fuckcatto/geodex/blob/main/AGENTS.md) first; it defines the protocol. The following pages are required reading, not optional marketing copy.
 
 - [Capabilities](https://github.com/fuckcatto/geodex/blob/main/knowledge/capabilities.md)
 - [Native API](https://github.com/fuckcatto/geodex/blob/main/knowledge/native.md)
 - [Branding](https://github.com/fuckcatto/geodex/blob/main/knowledge/branding.md)
 - [Build and release](https://github.com/fuckcatto/geodex/blob/main/knowledge/build.md)
+- [GitHub Actions workflow](https://github.com/fuckcatto/geodex/blob/main/knowledge/ci.md)
 - [Quality](https://github.com/fuckcatto/geodex/blob/main/knowledge/quality.md)
 - [Registry](https://github.com/fuckcatto/geodex/blob/main/registry/README.md)
 - [CLI](https://github.com/fuckcatto/geodex/blob/main/terminal/README.md)

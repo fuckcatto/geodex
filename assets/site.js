@@ -37,15 +37,23 @@ form.addEventListener('submit',async e=>{
   result.replaceChildren(box);
  }catch(err){if(token===generation)result.textContent='Could not load a valid registry record. Try again later.'}
 });
-// Provider choice changes the guide, not the user's account or AI permissions.
-const agentRoot='https://raw.githubusercontent.com/fuckcatto/geodex/main/';
-const aiGuides={universal:'agent.md',claude:'agents/claude.md',chatgpt:'agents/chatgpt.md',deepseek:'agents/deepseek.md'};
+
+const agentRoot='https://fuckcatto.github.io/geodex/';
+const aiGuides={universal:'ai/',claude:'ai/claude/',chatgpt:'ai/chatgpt/',deepseek:'ai/deepseek/'};
 const aiNames={universal:'your AI',claude:'Claude',chatgpt:'ChatGPT',deepseek:'DeepSeek'};
+const aiApps={claude:'https://claude.ai/new',chatgpt:'https://chatgpt.com/',deepseek:'https://chat.deepseek.com/'};
 function selectAI(provider){
  if(!Object.prototype.hasOwnProperty.call(aiGuides,provider))provider='universal';
  document.querySelectorAll('[data-ai]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ai===provider)));
- for(const id of ['agent-url','agent-url-2'])document.getElementById(id).textContent=agentRoot+aiGuides[provider];
- document.getElementById('ai-link-label').textContent='Give this link to '+aiNames[provider]+'.';
+ const link=agentRoot+aiGuides[provider];
+ for(const id of ['agent-url','agent-url-2']){const a=document.getElementById(id);a.href=link;a.textContent=link;}
+ document.getElementById('ai-link-label').textContent='Send this link to '+aiNames[provider]+'.';
+ const open=document.getElementById('open-ai');open.hidden=!aiApps[provider];
+ if(aiApps[provider]){open.href=aiApps[provider];open.firstChild.textContent='Open '+aiNames[provider]+' ';}
+ else open.removeAttribute('href');
 }
 document.querySelectorAll('[data-ai]').forEach(b=>b.addEventListener('click',()=>selectAI(b.dataset.ai)));
+document.querySelectorAll('[data-copy-href]').forEach(b=>b.addEventListener('click',()=>copy(document.getElementById(b.dataset.copyHref).href)));
+const lookupButton=document.getElementById('show-lookup'),lookup=document.getElementById('lookup');
+lookupButton.addEventListener('click',()=>{lookup.hidden=!lookup.hidden;lookupButton.setAttribute('aria-expanded',String(!lookup.hidden));if(!lookup.hidden)document.getElementById('project-id').focus();});
 selectAI('universal');
