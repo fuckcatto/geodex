@@ -1,0 +1,37 @@
+name: Geodex checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  registry-and-site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s scripts -p 'test_*.py'
+      - run: node --check assets/site.js
+      - run: python -m json.tool registry/schema.json > /dev/null
+  powershell:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse PowerShell scripts
+        shell: powershell
+        run: |
+          foreach ($p in @('terminal/install.ps1','terminal/geodex.ps1')) {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $p).Path,[ref]$tokens,[ref]$errors) | Out-Null
+            if($errors.Count){$errors | Format-List;throw "Syntax error: $p"}
+          }
+      - name: Smoke-test CLI help and empty list
+        shell: powershell
+        run: |
+          & powershell.exe -NoProfile -File terminal/geodex.ps1 help
+          if($LASTEXITCODE -ne 0){throw 'Help failed'}
+          & powershell.exe -NoProfile -File terminal/geodex.ps1 list
+          if($LASTEXITCODE -ne 0){throw 'List failed'}

@@ -1,0 +1,43 @@
+name: Build Geodex project
+on:
+  workflow_dispatch:
+    inputs:
+      project_id:
+        description: Decimal string project ID (16-20 digits)
+        required: true
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - build-request.json
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve and validate project
+        id: project
+        env:
+          REQUEST_ID: ${{ inputs.project_id }}
+        run: python3 scripts/resolve_project.py
+      - name: Compile using Geode's Windows container
+        env:
+          PROJECT_ID: ${{ steps.project.outputs.id }}
+        run: |
+          docker pull ghcr.io/geode-sdk/geode:windows-6.0.0
+          docker run --rm -v "$PWD/projects/$PROJECT_ID:/code" -w /code ghcr.io/geode-sdk/geode:windows-6.0.0 build win
+      - name: Inspect and stage package
+        env:
+          PROJECT_ID: ${{ steps.project.outputs.id }}
+        run: python3 scripts/inspect_build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geodex-${{ steps.project.outputs.id }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
