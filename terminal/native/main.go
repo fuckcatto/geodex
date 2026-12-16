@@ -164,11 +164,14 @@ func assertOwned(s *State,mods,target string)error{
  h,e:=hash(target);if e!=nil||h!=s.Current.SHA{return errors.New("managed package missing or modified outside Geodex")};return nil
 }
 func deploy(r Record,mods,dir,statePath string,old *State,rollback bool)error{
+ return deployChecked(r,mods,dir,statePath,old,rollback,closed)
+}
+func deployChecked(r Record,mods,dir,statePath string,old *State,rollback bool,checkGame func()error)error{
  target:=filepath.Join(mods,r.ModID+".geode")
  f,e:=os.CreateTemp(dir,"incoming-*.geode");if e!=nil{return e};incoming:=f.Name();defer os.Remove(incoming)
  if rollback||r.Origin=="local"{f.Close();e=copyFile(filepath.Join(dir,r.SHA+".geode"),incoming,false)}else{step("Downloading package");e=fetch(r.Asset,maxPackage,f);ce:=f.Close();if e==nil{e=ce}}
  if e!=nil{return e};if e=verify(incoming,r);e!=nil{return e};good("Package integrity and metadata verified")
- if e=closed();e!=nil{return e}
+ if e=checkGame();e!=nil{return e}
  stage,e:=os.CreateTemp(mods,".geodex-*.tmp");if e!=nil{return e};stage.Close();defer os.Remove(stage.Name())
  if e=copyFile(incoming,stage.Name(),false);e!=nil{return e}
  var prior *Record;var backup string

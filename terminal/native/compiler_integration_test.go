@@ -2,6 +2,8 @@ package main
 
 import (
  "archive/zip"
+ "context"
+ "time"
  "encoding/base64"
  "os"
  "path/filepath"
@@ -28,8 +30,17 @@ func TestOfflineCompilerIntegration(t *testing.T){
  if e=z.Close();e!=nil{t.Fatal(e)};if e=f.Close();e!=nil{t.Fatal(e)}
  h,e:=hash(path);if e!=nil{t.Fatal(e)};st,e:=os.Stat(path);if e!=nil{t.Fatal(e)}
  s:=SourceRecord{Record:Record{Schema:1,ID:"831850126053739887",Name:"Geodex Compiler Smoke",ModID:"geodex.smoke",Version:"v1.0.0",GD:"2.2091",Geode:"6.0.0",Platform:"win",SHA:h},Bytes:st.Size()}
+ engine,e:=containerEngine();if e!=nil{t.Fatal(e)}
+ ctx,cancel:=context.WithTimeout(context.Background(),20*time.Minute);defer cancel()
+ if _,e=preparedCompiler(ctx,engine,false);e!=nil{t.Fatal(e)}
  r,e:=compileArchive(s,dir,path)
  if e!=nil{if log,err:=os.ReadFile(filepath.Join(dir,"build.log"));err==nil{t.Log(string(log))};t.Fatal(e)}
  if e=verify(filepath.Join(dir,r.SHA+".geode"),r);e!=nil{t.Fatal(e)}
- t.Log("Real offline package SHA-256:",r.SHA,"compiler image:",r.BuildImage)
+ cached,ok:=readBuildCache(s,dir);if !ok||cached.SHA!=r.SHA{t.Fatal("verified cache miss")}
+ mods:=filepath.Join(dir,"mock-game","geode","mods");if e=os.MkdirAll(mods,0700);e!=nil{t.Fatal(e)}
+ state:=filepath.Join(dir,"state.json")
+ if e=deployChecked(r,mods,dir,state,nil,false,func()error{return nil});e!=nil{t.Fatal(e)}
+ if e=verify(filepath.Join(mods,r.ModID+".geode"),r);e!=nil{t.Fatal(e)}
+ installed,e:=loadState(state);if e!=nil||installed==nil||installed.Current.SHA!=r.SHA{t.Fatal("installation receipt missing",e)}
+ t.Log("Real offline package SHA-256:",r.SHA,"compiler image:",r.BuildImage,"mock installation verified")
 }

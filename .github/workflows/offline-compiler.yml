@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'terminal/native/source*.go'
+      - 'terminal/native/**'
       - 'terminal/native/compiler_integration_test.go'
       - '.github/workflows/offline-compiler.yml'
 permissions:
@@ -12,7 +12,7 @@ permissions:
 jobs:
   compile:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,4 +28,4 @@ jobs:
         env:
           GEODEX_TEST_COMPILER: '1'
           GEODEX_CONTAINER_ENGINE: docker
-        run: go test -v -run '^TestOfflineCompilerIntegration$' -count=1 -timeout=22m .
+        run: go test -v -run '^TestOfflineCompilerIntegration$' -count=1 -timeout=45m .

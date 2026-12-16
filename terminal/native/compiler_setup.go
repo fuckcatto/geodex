@@ -53,5 +53,6 @@ func compilerSetup(args []string)error{
   if e=ask("Download the pinned Geode SDK compiler image once?");e!=nil{return e}
   c:=cli.command(ctx,"pull",compilerTag);c.Stdout=os.Stdout;c.Stderr=os.Stderr;if e=c.Run();e!=nil{return e}
  }
+ if _,e=preparedCompiler(ctx,cli,true);e!=nil{return e}
  good("Compiler environment available. Native mod build still requires verification.");return nil
 }

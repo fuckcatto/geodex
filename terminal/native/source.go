@@ -81,6 +81,7 @@ func dockerOutput(ctx context.Context,docker containerCLI,args ...string)(string
 }
 func buildSource(s SourceRecord,dir string)(Record,error){
  r:=s.Record
+ if cached,ok:=readBuildCache(s,dir);ok{good("Reusing verified local build");return cached,nil}
  temp,e:=os.MkdirTemp("","geodex-source-");if e!=nil{return r,e};defer os.RemoveAll(temp)
  archive:=filepath.Join(temp,"source.zip");f,e:=os.OpenFile(archive,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600);if e!=nil{return r,e}
  step("Downloading verified source")
@@ -135,6 +136,7 @@ func compileArchive(s SourceRecord,dir,archive string)(Record,error){
  }
  if shaRE.MatchString(image){image="sha256:"+image}
  if e!=nil||!imageRE.MatchString(image){return r,errors.New("could not resolve compiler image")}
+ image,e=preparedCompiler(ctx,docker,true);if e!=nil{return r,e}
  temp,e:=os.MkdirTemp("","geodex-build-");if e!=nil{return r,e};defer os.RemoveAll(temp)
  src:=filepath.Join(temp,"source");if e=os.Mkdir(src,0700);e!=nil{return r,e}
  if e=extractSource(archive,src,s);e!=nil{return r,e}
@@ -152,7 +154,7 @@ func compileArchive(s SourceRecord,dir,archive string)(Record,error){
  stage:=docker.command(ctx,args...);stage.Stdin=bytes.NewReader(staged);stage.Stdout=os.Stdout;stage.Stderr=os.Stderr
  if e=stage.Run();e!=nil{return r,fmt.Errorf("source volume staging failed: %w",e)}
  args=append([]string{"create","--name",name},limits...)
- args=append(args,"--mount",mount,"--workdir","/code",image,"build","win")
+ args=append(args,"--mount",mount,"--workdir","/code","--entrypoint","/bin/sh",image,"-ec",offlineConfigure+" && "+offlineBuild)
  cid,e:=dockerOutput(ctx,docker,args...)
  if e!=nil||!shaRE.MatchString(cid){return r,errors.New("could not create isolated compiler container")}
  logPath:=filepath.Join(dir,"build.log");log,e:=os.OpenFile(logPath,os.O_CREATE|os.O_TRUNC|os.O_WRONLY,0600);if e!=nil{return r,e}
@@ -174,6 +176,7 @@ func compileArchive(s SourceRecord,dir,archive string)(Record,error){
  if e=r.validate(s.ID);e!=nil{return r,e};if e=verify(out,r);e!=nil{return r,e}
  target:=filepath.Join(dir,r.SHA+".geode");if _,e=os.Lstat(target);os.IsNotExist(e){if e=copyFile(out,target,true);e!=nil{return r,e}}
  if e=verify(target,r);e!=nil{return r,e}
+ if e=writeBuildCache(s,dir,r);e!=nil{step("Could not save reusable build receipt: "+e.Error())}
  good("Locally compiled package verified; game runtime not tested")
  return r,nil
 }
