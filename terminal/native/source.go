@@ -2,6 +2,8 @@ package main
 
 import (
  "archive/zip"
+ "archive/tar"
+ "runtime"
  "bytes"
  "context"
  "crypto/rand"
@@ -20,7 +22,7 @@ import (
 
 const sourceLimit int64 = 512*1024
 const expandedLimit int64 = 16*1024*1024
-const compilerTag = "ghcr.io/geode-sdk/geode:windows-6.0.0"
+const compilerTag = "ghcr.io/geode-sdk/geode@sha256:3265d199e2dcd3bc321fa5a0515671f850f1d53bfe8831fa7b44a90a3d9d64e0"
 var imageRE=regexp.MustCompile("^sha256:[a-f0-9]{64}$")
 var sourceExt=map[string]bool{".cpp":true,".cc":true,".c":true,".h":true,".hh":true,".hpp":true,".inl":true,".cmake":true,".json":true,".md":true,".txt":true,".png":true,".jpg":true,".jpeg":true,".webp":true,".ogg":true,".wav":true,".mp3":true,".plist":true,".fnt":true,".ttf":true,".glsl":true,".frag":true,".vert":true}
 type SourceRecord struct {
@@ -74,8 +76,8 @@ func extractSource(archive,dir string,s SourceRecord)error{
  logo,e:=os.ReadFile(filepath.Join(dir,"logo.png"));if e!=nil||!bytes.HasPrefix(logo,[]byte{137,80,78,71,13,10,26,10}){return errors.New("invalid source logo")}
  return nil
 }
-func dockerOutput(ctx context.Context,docker string,args ...string)(string,error){
- c:=exec.CommandContext(ctx,docker,args...);c.Stderr=os.Stderr;raw,e:=c.Output();return strings.TrimSpace(string(raw)),e
+func dockerOutput(ctx context.Context,docker containerCLI,args ...string)(string,error){
+ c:=docker.command(ctx,args...);c.Stderr=os.Stderr;raw,e:=c.Output();return strings.TrimSpace(string(raw)),e
 }
 func buildSource(s SourceRecord,dir string)(Record,error){
  r:=s.Record
@@ -85,25 +87,49 @@ func buildSource(s SourceRecord,dir string)(Record,error){
  e=fetch(s.Source,sourceLimit,f);ce:=f.Close();if e!=nil{return r,e};if ce!=nil{return r,ce}
  return compileArchive(s,dir,archive)
 }
-func containerEngine()(string,error){
- // Explicit choice permits testing either engine without silently changing trust boundaries.
+type containerCLI struct{path string; prefix []string; podman bool}
+func (c containerCLI) command(ctx context.Context,args ...string)*exec.Cmd {
+ return exec.CommandContext(ctx,c.path,append(append([]string{},c.prefix...),args...)...)
+}
+func containerEngine()(containerCLI,error){
+ var c containerCLI
  name:=os.Getenv("GEODEX_CONTAINER_ENGINE")
- if name==""{name="docker";if _,e:=exec.LookPath(name);e!=nil{name="podman"}}
- if name!="docker"&&name!="podman"{return "",errors.New("GEODEX_CONTAINER_ENGINE must be docker or podman")}
- path,e:=exec.LookPath(name);if e!=nil{return "",errors.New("a local Docker or Podman Linux container engine is required; no host fallback")}
- return path,nil
+ if name==""{name="docker";if runtime.GOOS=="windows"&&managedMachineExists(){name="podman"}else if _,e:=exec.LookPath(name);e!=nil{name="podman"}}
+ if name!="docker"&&name!="podman"{return c,errors.New("GEODEX_CONTAINER_ENGINE must be docker or podman")}
+ path,e:=exec.LookPath(name);if e!=nil{return c,errors.New("local compiler missing; run geodex compiler setup on Windows")}
+ c.path=path;c.podman=name=="podman"
+ if c.podman&&runtime.GOOS=="windows"{
+  ctx,cancel:=context.WithTimeout(context.Background(),2*time.Minute);defer cancel()
+  state,e:=machineState(ctx,path);if e!=nil{return c,errors.New("managed Podman machine missing; run geodex compiler setup")}
+  if state=="stopped"{if e=ask("Start the dedicated Geodex compiler machine?");e!=nil{return c,e};if e=podmanMachineRun(ctx,path,"start","--update-connection=false",managedMachine);e!=nil{return c,e}}else if state!="running"{return c,errors.New("compiler machine is not ready")}
+  c.prefix=[]string{"--connection",managedMachine}
+ }
+ return c,nil
+}
+func sourceTar(dir string)([]byte,error){
+ var b bytes.Buffer;tw:=tar.NewWriter(&b)
+ e:=filepath.WalkDir(dir,func(path string,entry os.DirEntry,e error)error{
+  if e!=nil{return e};if path==dir{return nil}
+  info,e:=entry.Info();if e!=nil{return e}
+  rel,e:=filepath.Rel(dir,path);if e!=nil{return e}
+  if !entry.IsDir()&&!info.Mode().IsRegular(){return errors.New("non-regular staged source")}
+  h,e:=tar.FileInfoHeader(info,"");if e!=nil{return e}
+  h.Name=filepath.ToSlash(rel);h.Uid=0;h.Gid=0;h.Mode=0644;if entry.IsDir(){h.Mode=0755;h.Name+="/"}
+  if e=tw.WriteHeader(h);e!=nil{return e};if entry.IsDir(){return nil}
+  f,e:=os.Open(path);if e!=nil{return e};defer f.Close();_,e=io.Copy(tw,f);return e
+ });if e!=nil{return nil,e};if e=tw.Close();e!=nil{return nil,e};return b.Bytes(),nil
 }
 func compileArchive(s SourceRecord,dir,archive string)(Record,error){
  r:=s.Record
  docker,e:=containerEngine();if e!=nil{return r,e}
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Minute);defer cancel()
- format:="{{.OSType}}";if strings.Contains(strings.ToLower(filepath.Base(docker)),"podman"){format="{{.Host.OS}}"}
+ format:="{{.OSType}}";if docker.podman{format="{{.Host.OS}}"}
  osType,e:=dockerOutput(ctx,docker,"info","--format",format);if e!=nil||osType!="linux"{return r,errors.New("start the local Linux container engine")}
  // Resolve the official image to its immutable local ID; a cached image avoids repeated pulls.
  image,e:=dockerOutput(ctx,docker,"image","inspect","--format","{{.Id}}",compilerTag)
  if e!=nil{
   if e=ask("Download the official Geode compiler container (first use may be large)?");e!=nil{return r,e}
-  c:=exec.CommandContext(ctx,docker,"pull",compilerTag);c.Stdout=os.Stdout;c.Stderr=os.Stderr
+  c:=docker.command(ctx,"pull",compilerTag);c.Stdout=os.Stdout;c.Stderr=os.Stderr
   if e=c.Run();e!=nil{return r,e}
   image,e=dockerOutput(ctx,docker,"image","inspect","--format","{{.Id}}",compilerTag)
  }
@@ -114,18 +140,35 @@ func compileArchive(s SourceRecord,dir,archive string)(Record,error){
  if e=extractSource(archive,src,s);e!=nil{return r,e}
  good("Source checksum, paths and target verified")
  nonce:=make([]byte,12);if _,e=rand.Read(nonce);e!=nil{return r,e};name:="geodex-"+hex.EncodeToString(nonce)
- // No host mounts, network, credentials, Docker socket, or privileged mode.
- defer func(){cleanup,stop:=context.WithTimeout(context.Background(),30*time.Second);defer stop();_ = exec.CommandContext(cleanup,docker,"rm","-f","-v",name).Run()}()
- cid,e:=dockerOutput(ctx,docker,"create","--name",name,"--network","none","--cap-drop","ALL","--security-opt","no-new-privileges","--memory","3g","--cpus","2","--pids-limit","256","--workdir","/code",image,"build","win")
+ // Named disposable engine volume, never a host directory mount.
+ volume:=name+"-source"
+ defer func(){cleanup,stop:=context.WithTimeout(context.Background(),30*time.Second);defer stop();_ = docker.command(cleanup,"rm","-f","-v",name).Run();_ = docker.command(cleanup,"rm","-f","-v",name+"-stage").Run();_ = docker.command(cleanup,"rm","-f","-v",name+"-read").Run();_ = docker.command(cleanup,"volume","rm",volume).Run()}()
+ if _,e=dockerOutput(ctx,docker,"volume","create",volume);e!=nil{return r,e}
+ staged,e:=sourceTar(src);if e!=nil{return r,e}
+ limits:=[]string{"--network","none","--cap-drop","ALL","--security-opt","no-new-privileges","--memory","3g","--cpus","2","--pids-limit","256"}
+ mount:="type=volume,source="+volume+",target=/code"
+ args:=append([]string{"run","--rm","-i","--name",name+"-stage"},limits...)
+ args=append(args,"--mount",mount,"--entrypoint","/bin/tar",image,"--no-same-owner","-xf","-","-C","/code")
+ stage:=docker.command(ctx,args...);stage.Stdin=bytes.NewReader(staged);stage.Stdout=os.Stdout;stage.Stderr=os.Stderr
+ if e=stage.Run();e!=nil{return r,fmt.Errorf("source volume staging failed: %w",e)}
+ args=append([]string{"create","--name",name},limits...)
+ args=append(args,"--mount",mount,"--workdir","/code",image,"build","win")
+ cid,e:=dockerOutput(ctx,docker,args...)
  if e!=nil||!shaRE.MatchString(cid){return r,errors.New("could not create isolated compiler container")}
- if _,e=dockerOutput(ctx,docker,"cp",src+string(os.PathSeparator)+".",name+":/code");e!=nil{return r,errors.New("could not transfer source to compiler")}
  logPath:=filepath.Join(dir,"build.log");log,e:=os.OpenFile(logPath,os.O_CREATE|os.O_TRUNC|os.O_WRONLY,0600);if e!=nil{return r,e}
  step("Compiling offline in isolated container")
- c:=exec.CommandContext(ctx,docker,"start","--attach",name);c.Stdout=log;c.Stderr=log;e=c.Run();log.Close()
+ c:=docker.command(ctx,"start","--attach",name);c.Stdout=log;c.Stderr=log;e=c.Run();log.Close()
  if e!=nil{return r,fmt.Errorf("offline build failed; see %s (no host or network fallback): %w",logPath,e)}
  exit,e:=dockerOutput(ctx,docker,"inspect","--format","{{.State.ExitCode}}",name);if e!=nil||exit!="0"{return r,errors.New("compiler exited unsuccessfully; see build.log")}
  out:=filepath.Join(temp,"result.geode")
- if _,e=dockerOutput(ctx,docker,"cp",name+":/code/build-win/"+s.ModID+".geode",out);e!=nil{return r,errors.New("compiler did not produce expected .geode")}
+ f,e:=os.OpenFile(out,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600);if e!=nil{return r,e}
+ args=append([]string{"run","--rm","--name",name+"-read"},limits...)
+ args=append(args,"--mount",mount+",readonly","--entrypoint","/bin/cat",image,"/code/build-win/"+s.ModID+".geode")
+ read:=docker.command(ctx,args...);read.Stderr=os.Stderr
+ pipe,e:=read.StdoutPipe();if e!=nil{f.Close();return r,e};if e=read.Start();e!=nil{f.Close();return r,e}
+ n,copyErr:=io.Copy(f,io.LimitReader(pipe,maxPackage+1));closeErr:=f.Close()
+ if copyErr!=nil||closeErr!=nil||n>maxPackage{_ = read.Process.Kill();_ = read.Wait();return r,errors.New("invalid or oversized compiler output")}
+ if e=read.Wait();e!=nil{return r,fmt.Errorf("could not retrieve compiler output: %w",e)}
  st,e:=os.Lstat(out);if e!=nil||!st.Mode().IsRegular()||st.Size()<=0||st.Size()>maxPackage{return r,errors.New("invalid compiler output")}
  r.Origin="local";r.SourceSHA=s.SHA;r.BuildImage=image;r.Asset="";r.Commit="";r.Logs="";r.RuntimeTested=false;r.SHA,e=hash(out);if e!=nil{return r,e}
  if e=r.validate(s.ID);e!=nil{return r,e};if e=verify(out,r);e!=nil{return r,e}

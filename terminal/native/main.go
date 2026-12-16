@@ -190,8 +190,9 @@ func deploy(r Record,mods,dir,statePath string,old *State,rollback bool)error{
 func run(args []string)error{
  cmd:="help";if len(args)>0{cmd=args[0]}
  fmt.Printf("\n  G E O D E X .\n  %s\n\n",clean(cmd))
- if cmd=="help"||cmd=="--help"||cmd=="-h"{fmt.Println("  install | build | update | uninstall | rollback | logs <project-id>\n  doctor | list");return nil}
+ if cmd=="help"||cmd=="--help"||cmd=="-h"{fmt.Println("  install | build | update | uninstall | rollback | logs <project-id>\n  doctor | list | compiler setup");return nil}
  if cmd=="--version"{fmt.Println("0.1.0");return nil}
+ if cmd=="compiler"{return compilerSetup(args[1:])}
  if runtime.GOOS!="windows"{return errors.New("Windows only")}
  states,e:=root();if e!=nil{return e}
  if cmd=="doctor"{g,e:=findGame();if e!=nil{return e};good("Geometry Dash: "+g);m,e:=findMods();if e!=nil{return e};good("Geode mods: "+m);step("Exact installed game/loader version requires manual verification in this preview.");return nil}

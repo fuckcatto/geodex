@@ -1,0 +1,57 @@
+package main
+
+import (
+ "context"
+ "errors"
+ "os"
+ "os/exec"
+ "runtime"
+ "strings"
+ "time"
+)
+
+const managedMachine="geodex-builder"
+func machineState(ctx context.Context,path string)(string,error){
+ b,e:=exec.CommandContext(ctx,path,"machine","inspect","--format","{{.State}} {{.Rootful}}",managedMachine).Output();if e!=nil{return "",e}
+ parts:=strings.Fields(string(b));if len(parts)!=2||parts[1]!="false"{return "",errors.New("managed compiler must be rootless")}
+ return strings.ToLower(parts[0]),nil
+}
+func managedMachineExists()bool{
+ path,e:=exec.LookPath("podman");if e!=nil{return false};ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();_,e=machineState(ctx,path);return e==nil
+}
+func podmanMachineRun(ctx context.Context,path string,args ...string)error{
+ c:=exec.CommandContext(ctx,path,append([]string{"machine"},args...)...);c.Stdout=os.Stdout;c.Stderr=os.Stderr;return c.Run()
+}
+func compilerSetup(args []string)error{
+ if len(args)!=1||args[0]!="setup"{return errors.New("usage: geodex compiler setup")}
+ if runtime.GOOS!="windows"{return errors.New("managed compiler setup currently targets Windows")}
+ ctx,cancel:=context.WithTimeout(context.Background(),30*time.Minute);defer cancel()
+ path,e:=exec.LookPath("podman")
+ if e!=nil{
+  winget,e:=exec.LookPath("winget");if e!=nil{return errors.New("WinGet is unavailable; install official Podman CLI first")}
+  step("One-time compiler setup: Podman CLI, a rootless Linux VM, and official Geode compiler image. May require WSL2, disk space, administrator approval or a restart.")
+  if e=ask("Install Podman CLI through WinGet?");e!=nil{return e}
+  c:=exec.CommandContext(ctx,winget,"install","--id","RedHat.Podman","--exact","--source","winget");c.Stdout=os.Stdout;c.Stderr=os.Stderr;c.Stdin=os.Stdin
+  if e=c.Run();e!=nil{return e}
+  path,e=exec.LookPath("podman");if e!=nil{return errors.New("installation completed; reopen the terminal and run geodex compiler setup again")}
+ }
+ state,e:=machineState(ctx,path)
+ if e!=nil{
+  // Inspect can fail for reasons other than absence. Confirm the exact name is not present.
+  b,listErr:=exec.CommandContext(ctx,path,"machine","list","--format","{{.Name}}").Output();if listErr!=nil{return listErr}
+  for _,n:=range strings.Fields(string(b)){if n==managedMachine{return errors.New("existing Geodex machine could not be inspected; refusing to modify it")}}
+  if e=ask("Create and start a dedicated rootless Geodex Linux machine?");e!=nil{return e}
+  if e=podmanMachineRun(ctx,path,"init","--rootful=false","--now","--update-connection=false",managedMachine);e!=nil{return e}
+ }else if state=="stopped"{
+  if e=ask("Start the Geodex compiler machine?");e!=nil{return e}
+  if e=podmanMachineRun(ctx,path,"start","--update-connection=false",managedMachine);e!=nil{return e}
+ }else if state!="running"{return errors.New("Geodex compiler machine is not ready")}
+ if state,e=machineState(ctx,path);e!=nil||state!="running"{return errors.New("could not verify rootless compiler machine")}
+ cli:=containerCLI{path:path,prefix:[]string{"--connection",managedMachine},podman:true}
+ if osType,e:=dockerOutput(ctx,cli,"info","--format","{{.Host.OS}}");e!=nil||osType!="linux"{return errors.New("could not reach compiler machine")}
+ if _,e=dockerOutput(ctx,cli,"image","inspect","--format","{{.Id}}",compilerTag);e!=nil{
+  if e=ask("Download the pinned Geode SDK compiler image once?");e!=nil{return e}
+  c:=cli.command(ctx,"pull",compilerTag);c.Stdout=os.Stdout;c.Stderr=os.Stderr;if e=c.Run();e!=nil{return e}
+ }
+ good("Compiler environment available. Native mod build still requires verification.");return nil
+}
