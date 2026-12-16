@@ -115,7 +115,7 @@ func sourceTar(dir string)([]byte,error){
   rel,e:=filepath.Rel(dir,path);if e!=nil{return e}
   if !entry.IsDir()&&!info.Mode().IsRegular(){return errors.New("non-regular staged source")}
   h,e:=tar.FileInfoHeader(info,"");if e!=nil{return e}
-  h.Name=filepath.ToSlash(rel);h.Uid=0;h.Gid=0;h.Mode=0644;if entry.IsDir(){h.Mode=0755;h.Name+="/"}
+  h.Name=filepath.ToSlash(rel);h.Uid=0;h.Gid=0;h.ModTime=time.Unix(0,0);h.AccessTime=time.Time{};h.ChangeTime=time.Time{};h.Mode=0644;if entry.IsDir(){h.Mode=0755;h.Name+="/"}
   if e=tw.WriteHeader(h);e!=nil{return e};if entry.IsDir(){return nil}
   f,e:=os.Open(path);if e!=nil{return e};defer f.Close();_,e=io.Copy(tw,f);return e
  });if e!=nil{return nil,e};if e=tw.Close();e!=nil{return nil,e};return b.Bytes(),nil

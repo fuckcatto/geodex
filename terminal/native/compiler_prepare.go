@@ -9,7 +9,6 @@ import (
  "encoding/hex"
  "errors"
  "fmt"
- "os"
  "sort"
  "strings"
 )
@@ -26,16 +25,16 @@ func compilerSeedFiles() map[string][]byte {
  "logo.png":logo,
  }
 }
-const offlineConfigure="cmake --preset win --presets-file /docker/CMakePresets.json -DCPM_SOURCE_CACHE=/opt/geodex-cpm -DFETCHCONTENT_UPDATES_DISCONNECTED=ON"
+const offlineConfigure="mkdir -p /code/build-win/bindings/codegen && cp /opt/geodex-tools/Codegen /code/build-win/bindings/codegen/Codegen && cmake --preset win --presets-file /docker/CMakePresets.json -DCPM_SOURCE_CACHE=/opt/geodex-cpm -DFETCHCONTENT_UPDATES_DISCONNECTED=ON -DSKIP_BUILDING_CODEGEN=ON"
 const offlineBuild="cmake --build build-win --parallel 2"
 func compilerContext()([]byte,string,error){
  files:=compilerSeedFiles()
- files["Dockerfile"]=[]byte("FROM "+compilerTag+"\nWORKDIR /opt/geodex-seed\nCOPY . .\nRUN cmake --preset win --presets-file /docker/CMakePresets.json -DCPM_SOURCE_CACHE=/opt/geodex-cpm && "+offlineBuild+" && rm -rf /opt/geodex-seed\nWORKDIR /code\n")
+ files["Dockerfile"]=[]byte("FROM "+compilerTag+"\nWORKDIR /opt/geodex-seed\nCOPY . .\nRUN git -C /bindings fetch origin bd19e9a8ae57080b58f9288e40c6cc75755e8356 && git -C /bindings checkout --detach bd19e9a8ae57080b58f9288e40c6cc75755e8356 && rm -f /bindings/.pull-latest-promise\nRUN cmake --preset win --presets-file /docker/CMakePresets.json -DCPM_SOURCE_CACHE=/opt/geodex-cpm && "+offlineBuild+" && install -D -m 0755 build-win/bindings/codegen/Codegen /opt/geodex-tools/Codegen && rm -rf /opt/geodex-seed\nWORKDIR /code\n")
  keys:=make([]string,0,len(files));for k:=range files{keys=append(keys,k)};sort.Strings(keys)
  var b bytes.Buffer;w:=tar.NewWriter(&b)
  for _,k:=range keys{data:=files[k];if e:=w.WriteHeader(&tar.Header{Name:k,Mode:0644,Size:int64(len(data))});e!=nil{return nil,"",e};if _,e:=w.Write(data);e!=nil{return nil,"",e}}
  if e:=w.Close();e!=nil{return nil,"",e}
- h:=sha256.Sum256(b.Bytes());return b.Bytes(),hex.EncodeToString(h[:]),nil
+ h:=sha256.Sum256(append(append([]byte{},b.Bytes()...),[]byte(offlineConfigure+"\n"+offlineBuild)...));return b.Bytes(),hex.EncodeToString(h[:]),nil
 }
 func preparedCompiler(ctx context.Context,engine containerCLI,consent bool)(string,error){
  archive,recipe,e:=compilerContext();if e!=nil{return "",e}

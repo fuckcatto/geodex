@@ -28,4 +28,6 @@ jobs:
         env:
           GEODEX_TEST_COMPILER: '1'
           GEODEX_CONTAINER_ENGINE: docker
-        run: go test -v -run '^TestOfflineCompilerIntegration$' -count=1 -timeout=45m .
+          GEODEX_TEST_LIVE_FIXTURE: ${{ contains(github.event.head_commit.message, '[live-smoke]') }}
+        run: go test -v -run '^Test(OfflineCompilerIntegration|CloudflareIDIntegration) -count=1 -timeout=45m .
+ -count=1 -timeout=45m .
