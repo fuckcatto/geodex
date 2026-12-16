@@ -1,9 +1,12 @@
 'use strict';
-const tabs=['home','agent','terminal','docs','projects'];
+const tabs=['home','terminal','docs','projects'];
 function route(){
  const id=location.hash.slice(1);const current=tabs.includes(id)?id:'home';
+ if(document.documentElement.dataset.page===current)return;
+ document.documentElement.dataset.page=current;
  document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==current);
  document.querySelectorAll('[data-tab]').forEach(a=>{if(a.dataset.tab===current)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches){const page=document.getElementById(current);if(page.animate)page.animate([{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0)'}],{duration:340,easing:'cubic-bezier(.22,1,.36,1)'});}
 }
 addEventListener('hashchange',route);route();
 let toastTimer;
@@ -49,12 +52,10 @@ function selectAI(provider){
  if(!Object.prototype.hasOwnProperty.call(aiGuides,provider))provider='universal';
  document.querySelectorAll('[data-ai]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ai===provider)));
  const link=agentRoot+aiGuides[provider];
- for(const id of ['agent-url','agent-url-2']){const a=document.getElementById(id);a.href=link;a.textContent=link;}
- for(const id of ['ai-link-label','ai-link-label-2'])document.getElementById(id).textContent='Give this link to '+aiNames[provider]+'.';
- for(const id of ['open-ai','open-ai-2']){const open=document.getElementById(id);open.hidden=!aiApps[provider];if(aiApps[provider]){open.href=aiApps[provider];open.setAttribute('aria-label','Open '+aiNames[provider]);open.title='Open '+aiNames[provider];}else open.removeAttribute('href');}
- document.getElementById('copy-starter').dataset.guide=link;
+ for(const id of ['agent-url']){const a=document.getElementById(id);a.href=link;a.textContent=link;}
+ for(const id of ['ai-link-label'])document.getElementById(id).textContent='Give this link to '+aiNames[provider]+'.';
+ for(const id of ['open-ai']){const open=document.getElementById(id);open.hidden=!aiApps[provider];if(aiApps[provider]){open.href=aiApps[provider];open.setAttribute('aria-label','Open '+aiNames[provider]);open.title='Open '+aiNames[provider];}else open.removeAttribute('href');}
 }
-document.querySelectorAll('[data-ai]').forEach(b=>b.addEventListener('click',()=>selectAI(b.dataset.ai)));
+document.querySelectorAll('[data-ai]').forEach(b=>b.addEventListener('click',()=>{selectAI(b.dataset.ai);if(!matchMedia('(prefers-reduced-motion: reduce)').matches){const link=document.getElementById('agent-url');if(link.animate)link.animate([{opacity:.35,transform:'translateY(2px)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'ease-out'});}}));
 document.querySelectorAll('[data-copy-href]').forEach(b=>b.addEventListener('click',()=>copy(document.getElementById(b.dataset.copyHref).href)));
-document.getElementById('copy-starter').addEventListener('click',e=>copy('Read the Geodex guide: '+e.currentTarget.dataset.guide+'\nHelp me create a Geometry Dash mod. Ask only for essential missing details, use the verified build workflow, and return the real project ID once published.'));
 selectAI('universal');
