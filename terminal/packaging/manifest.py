@@ -11,7 +11,7 @@ if not re.fullmatch(r"[A-Fa-f0-9]{64}", digest):
 p = Path("manifests")
 p.mkdir(exist_ok=True)
 identifier = "Geodex.Geodex"
-version = "0.1.1"
+version = "0.1.2"
 (p / f"{identifier}.yaml").write_text(f"""PackageIdentifier: {identifier}
 PackageVersion: {version}
 DefaultLocale: en-US

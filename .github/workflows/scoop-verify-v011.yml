@@ -82,6 +82,10 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force bucket | Out-Null
+          if (Test-Path bucket/geodex.json) {
+            $previous = Get-Content bucket/geodex.json -Raw | ConvertFrom-Json
+            if ([version]$previous.version -gt [version]$env:VERSION) { throw 'Refusing to downgrade public bucket' }
+          }
           Copy-Item (Join-Path $env:RUNNER_TEMP 'geodex-manifest/geodex.json') bucket/geodex.json
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

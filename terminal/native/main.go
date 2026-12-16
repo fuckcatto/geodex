@@ -92,7 +92,7 @@ func notFound(err error) bool {var e *downloadStatusError;return errors.As(err,&
 func fetch(address string, limit int64, out io.Writer) error {
  u,e:=url.Parse(address);if e!=nil||u.Scheme!="https"||u.User!=nil||(u.Hostname()!="github.com"&&u.Hostname()!="raw.githubusercontent.com"&&u.Hostname()!="geodex-api.formline-app-d6e2.workers.dev"){return errors.New("invalid download URL")}
  req,e:=http.NewRequest(http.MethodGet,address,nil);if e!=nil{return e}
- req.Header.Set("User-Agent","Geodex-CLI/0.1.1 (+https://geodex.work/)")
+ req.Header.Set("User-Agent","Geodex-CLI/0.1.2 (+https://geodex.work/)")
  resp,e:=client.Do(req);if e!=nil{return e};defer resp.Body.Close()
  if resp.StatusCode!=200{return &downloadStatusError{Host:u.Hostname(),Status:resp.StatusCode}}
  if resp.ContentLength>limit{return errors.New("download exceeds size limit")}
@@ -220,7 +220,7 @@ func run(args []string)error{
  cmd:="help";if len(args)>0{cmd=args[0]}
  fmt.Printf("\n  G E O D E X .\n  %s\n\n",clean(cmd))
  if cmd=="help"||cmd=="--help"||cmd=="-h"{fmt.Println("  resolve | install | build | update | uninstall | rollback | logs <project-id>\n  doctor | list | compiler setup");return nil}
- if cmd=="--version"{fmt.Println("0.1.1");return nil}
+ if cmd=="--version"{fmt.Println("0.1.2");return nil}
  if cmd=="compiler"{return compilerSetup(args[1:])}
  if cmd=="resolve"{if len(args)!=2||!idRE.MatchString(args[1]){return errors.New("enter a 16–20 digit project ID")};return showResolution(args[1])}
  if runtime.GOOS!="windows"{return errors.New("Windows only")}

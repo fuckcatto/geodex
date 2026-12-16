@@ -10,7 +10,7 @@ concurrency:
   group: geodex-scoop-preview
   cancel-in-progress: false
 env:
-  PREVIEW_VERSION: '0.1.1'
+  PREVIEW_VERSION: '0.1.2'
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
@@ -106,9 +106,14 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $env:SCOOP = Join-Path $env:RUNNER_TEMP 'geodex-scoop-test'
           $env:SCOOP_GLOBAL = Join-Path $env:RUNNER_TEMP 'geodex-scoop-global'
-          $src = Join-Path $env:RUNNER_TEMP 'geodex-scoop-source'
+          $env:XDG_CONFIG_HOME = Join-Path $env:RUNNER_TEMP 'geodex-scoop-config'
+          foreach ($dir in @('apps/scoop','shims','buckets','cache','persist')) {
+            New-Item -ItemType Directory -Force (Join-Path $env:SCOOP $dir) | Out-Null
+          }
+          $src = Join-Path $env:SCOOP 'apps/scoop/current'
           git clone --depth 1 https://github.com/ScoopInstaller/Scoop.git $src
           if ($LASTEXITCODE -ne 0) { throw 'Could not fetch official Scoop' }
+          @{ last_update = (Get-Date).ToString('o') } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM (Join-Path $env:SCOOP 'config.json')
           $scoop = Join-Path $src 'bin/scoop.ps1'
           $manifest = Join-Path $env:RUNNER_TEMP 'scoop-manifest/geodex.json'
           & $scoop install $manifest
@@ -128,6 +133,10 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force bucket | Out-Null
+          if (Test-Path bucket/geodex.json) {
+            $previous = Get-Content bucket/geodex.json -Raw | ConvertFrom-Json
+            if ([version]$previous.version -gt [version]$env:PREVIEW_VERSION) { throw 'Refusing to downgrade public bucket' }
+          }
           Copy-Item (Join-Path $env:RUNNER_TEMP 'scoop-manifest/geodex.json') bucket/geodex.json
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -144,14 +153,19 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $env:SCOOP = Join-Path $env:RUNNER_TEMP 'geodex-scoop-test'
           $env:SCOOP_GLOBAL = Join-Path $env:RUNNER_TEMP 'geodex-scoop-global'
-          $scoop = Join-Path $env:RUNNER_TEMP 'geodex-scoop-source/bin/scoop.ps1'
+          $env:XDG_CONFIG_HOME = Join-Path $env:RUNNER_TEMP 'geodex-scoop-config'
+          $scoop = Join-Path $env:SCOOP 'apps/scoop/current/bin/scoop.ps1'
           & $scoop bucket add geodex https://github.com/fuckcatto/geodex.git
           if ($LASTEXITCODE -ne 0) { throw 'Public bucket add failed' }
           & $scoop install geodex/geodex
           if ($LASTEXITCODE -ne 0) { throw 'Public bucket installation failed' }
+          $installed = Join-Path $env:SCOOP 'apps/geodex/current/geodex.exe'
+          $remote = Get-Content (Join-Path $env:SCOOP 'buckets/geodex/bucket/geodex.json') -Raw | ConvertFrom-Json
+          if ($remote.version -ne $env:PREVIEW_VERSION -or (Get-FileHash $installed -Algorithm SHA256).Hash.ToLowerInvariant() -ne $remote.architecture.'64bit'.hash) { throw 'Public bucket installed wrong version or hash' }
           $shim = Join-Path $env:SCOOP 'shims/geodex.exe'
           if (-not (Test-Path $shim)) { throw 'Public bucket shim missing' }
           $version = & $shim --version
           if ($LASTEXITCODE -ne 0 -or ($version | Select-Object -Last 1).Trim() -ne $env:PREVIEW_VERSION) { throw 'Public bucket version failed' }
           & $scoop uninstall geodex
-          if ($LASTEXITCODE -ne 0 -or (Test-Path $shim)) { throw 'Public bucket removal failed' }
+          if ($LASTEXITCODE -ne 0 -or (Test-Path $shim) -or (Test-Path $installed)) { throw 'Public bucket removal failed' }
+          Write-Host 'Verified public Scoop installation, hash, shim and removal.'
