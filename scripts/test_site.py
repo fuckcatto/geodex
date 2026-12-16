@@ -15,7 +15,7 @@ class SiteTests(unittest.TestCase):
         text=Path('index.html').read_text()
         page=Page();page.feed(text)
         self.assertFalse(page.duplicates)
-        self.assertTrue({'setup-command','review-command','run-command'} <= page.ids)
+        self.assertTrue({'setup-command','run-command','copy-starter','open-ai-2'} <= page.ids)
         self.assertTrue({'site-styles','site-runtime','home','agent-url','agent-url-2','lookup','project-id','projects','open-ai'} <= page.ids)
         self.assertIn('[hidden]{display:none!important}',text)
         self.assertNotIn('class="hero-cat"',text)

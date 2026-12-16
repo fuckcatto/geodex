@@ -31,9 +31,12 @@ form.addEventListener('submit',async e=>{
   const box=el('div','');box.className='result';
   box.append(el('h3',r.name+' · '+r.version),el('p','GD '+r.gd+' · Geode '+r.geode+' · Windows'),el('p',r.runtimeTested===true?'Runtime tested (registry declaration)':'Compiled; runtime test not recorded'));
   const cmd='geodex install '+id;
-  box.append(el('code',cmd));
-  const b=el('button','Copy install command');b.type='button';b.addEventListener('click',()=>copy(cmd));box.append(b);
-  const a=el('a','Build logs ↗');a.href=r.logs;box.append(a);
+  const command=el('div','');command.className='project-command';command.append(el('code',cmd));
+  const b=el('button','Copy');b.type='button';b.setAttribute('aria-label','Copy install command');b.addEventListener('click',()=>copy(cmd));command.append(b);box.append(command);
+  const links=el('div','');links.className='project-links';
+  const a=el('a','Build logs ↗');a.href=r.logs;links.append(a);
+  if(/^[a-f0-9]{40}$/.test(r.commit)){const source=el('a','Source ↗');source.href='https://github.com/fuckcatto/geodex/tree/'+r.commit+'/projects/'+id;links.append(source);}
+  box.append(links);
   result.replaceChildren(box);
  }catch(err){if(token===generation)result.textContent='Could not load a valid registry record. Try again later.'}
 });
@@ -47,11 +50,11 @@ function selectAI(provider){
  document.querySelectorAll('[data-ai]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ai===provider)));
  const link=agentRoot+aiGuides[provider];
  for(const id of ['agent-url','agent-url-2']){const a=document.getElementById(id);a.href=link;a.textContent=link;}
- document.getElementById('ai-link-label').textContent='Give this link to '+aiNames[provider]+'.';
- const open=document.getElementById('open-ai');open.hidden=!aiApps[provider];
- if(aiApps[provider]){open.href=aiApps[provider];open.setAttribute('aria-label','Open '+aiNames[provider]);open.title='Open '+aiNames[provider];}
- else open.removeAttribute('href');
+ for(const id of ['ai-link-label','ai-link-label-2'])document.getElementById(id).textContent='Give this link to '+aiNames[provider]+'.';
+ for(const id of ['open-ai','open-ai-2']){const open=document.getElementById(id);open.hidden=!aiApps[provider];if(aiApps[provider]){open.href=aiApps[provider];open.setAttribute('aria-label','Open '+aiNames[provider]);open.title='Open '+aiNames[provider];}else open.removeAttribute('href');}
+ document.getElementById('copy-starter').dataset.guide=link;
 }
 document.querySelectorAll('[data-ai]').forEach(b=>b.addEventListener('click',()=>selectAI(b.dataset.ai)));
 document.querySelectorAll('[data-copy-href]').forEach(b=>b.addEventListener('click',()=>copy(document.getElementById(b.dataset.copyHref).href)));
+document.getElementById('copy-starter').addEventListener('click',e=>copy('Read the Geodex guide: '+e.currentTarget.dataset.guide+'\nHelp me create a Geometry Dash mod. Ask only for essential missing details, use the verified build workflow, and return the real project ID once published.'));
 selectAI('universal');
