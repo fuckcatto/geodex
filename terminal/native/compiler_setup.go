@@ -52,7 +52,7 @@ func compilerSetup(args []string)error{
   for _,n:=range strings.Fields(string(b)){if n==managedMachine{return errors.New("existing Geodex machine could not be inspected; refusing to modify it")}}
   if e=windowsWSLPreflight(ctx);e!=nil{return e}
   if e=ask("Create and start a dedicated rootless Geodex Linux machine?");e!=nil{return e}
-  if e=podmanMachineRun(ctx,path,"init","--rootful=false","--now","--update-connection=false",managedMachine);e!=nil{return e}
+  if e=podmanMachineRun(ctx,path,managedInitArgs()...);e!=nil{return fmt.Errorf("dedicated WSL compiler initialization failed: %w; run geodex compiler status",e)}
  }else if state=="stopped"{
   if e=ask("Start the Geodex compiler machine?");e!=nil{return e}
   if e=podmanMachineRun(ctx,path,"start","--update-connection=false",managedMachine);e!=nil{return e}
@@ -86,4 +86,10 @@ func windowsWSLPreflight(ctx context.Context)error{
  if e=exec.CommandContext(check,path,"--status").Run();e!=nil{return fmt.Errorf("WSL status check failed: %w; run wsl --status and complete Windows prerequisites before Podman setup",e)}
  good("WSL status check passed; VM initialization still requires verification")
  return nil
+}
+
+// The Windows setup explicitly selects WSL, matching its prerequisite check.
+// The provider choice applies only to newly created Geodex machines.
+func managedInitArgs()[]string{
+ return []string{"init","--provider","wsl","--rootful=false","--now","--update-connection=false",managedMachine}
 }

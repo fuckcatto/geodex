@@ -108,6 +108,16 @@ def resolve_existing(meta):
         if found.get(key)!=meta[key]: raise RuntimeError("existing project identity mismatch")
     return found
 
+def review_plan(root):
+    """Read-only manifest of the exact archive; no credentials or reservation."""
+    raw,meta=package(root)
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        files=[{"path":f.filename,"bytes":f.file_size,"sha256":hashlib.sha256(archive.read(f)).hexdigest()} for f in archive.infolist()]
+    existing=resolve_existing(meta)
+    return {"status":"already-registered" if existing else "not-registered",
+            "source":meta,"files":files,"existing":existing,
+            "compiled":False,"runtimeTested":False}
+
 def publish(root,days,project_id=None,expected_sha=None):
     raw,meta=package(root)
     if expected_sha is not None and (not re.fullmatch(r"[a-f0-9]{64}",expected_sha) or meta["sha256"]!=expected_sha):
@@ -147,19 +157,28 @@ def publish(root,days,project_id=None,expected_sha=None):
         published=json.load(response)
     if published.get("id")!=project_id or published.get("sha256")!=meta["sha256"] or published.get("status")!="source-reviewed":
         raise RuntimeError("invalid publication receipt")
-    return published
+    # A write receipt alone is not proof of public availability. Re-resolve
+    # the exact bytes without downloading source or refreshing its expiry.
+    confirmed=resolve_existing(meta)
+    if confirmed is None or confirmed["id"]!=project_id:
+        raise RuntimeError("upload acknowledged but public registration unconfirmed; retry read-only resolution, do not reserve again")
+    return confirmed
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("source",type=Path)
     p.add_argument("--resolve",action="store_true",help="Read-only lookup of identical reviewed source")
+    p.add_argument("--plan",action="store_true",help="Read-only exact archive inventory, fingerprint and existing-ID lookup")
     p.add_argument("--existing-id",help="Maintainer-confirmed unpublished legacy ID")
     p.add_argument("--days",type=int,default=TTL_DAYS)
     p.add_argument("--expected-sha256",help="Bind publication to the exact reviewed archive fingerprint from the dry run")
     p.add_argument("--publish-reviewed-public-source",action="store_true",help="Confirm source was reviewed and explicitly authorized for public distribution")
     args=p.parse_args()
     if args.expected_sha256 and not args.publish_reviewed_public_source: p.error("--expected-sha256 requires explicit publication consent")
-    if args.resolve:
+    if args.plan:
+        if args.resolve or args.publish_reviewed_public_source or args.existing_id: p.error("--plan is read-only and cannot be combined with publication or --resolve")
+        print(json.dumps(review_plan(args.source),indent=2))
+    elif args.resolve:
         if args.publish_reviewed_public_source or args.existing_id: p.error("--resolve is read-only")
         _,meta=package(args.source)
         print(json.dumps(resolve_existing(meta) or {"status":"not-registered","sha256":meta["sha256"]},indent=2))

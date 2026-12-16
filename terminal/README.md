@@ -38,3 +38,6 @@ Use `geodex upgrade <installed-id> <new-source-id>` to replace a managed mod wit
 
 ### v0.1.4 candidate
 The release gate compiles two distinct first-party versions in the pinned offline compiler, installs the first into a mock game directory, upgrades to the second immutable ID, verifies the original backup, rolls back and uninstalls. Compiler status includes the Windows WSL prerequisite for managed Podman. Actual clean Windows provisioning and in-game runtime remain separate gates; these are not yet verified by this test.
+
+### Next provisioning candidate
+New dedicated Windows Podman machines explicitly use the WSL provider, matching the existing read-only WSL prerequisite check. Existing machines and default connections are not changed. VM initialization errors include the failed phase and status command. This uses Podman's documented machine init provider option; a real clean Windows setup remains unverified.

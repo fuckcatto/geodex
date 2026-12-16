@@ -66,3 +66,30 @@ class PublisherTests(unittest.TestCase):
             with patch("publish.resolve_existing",side_effect=AssertionError("lookup before hash check")), patch("publish.call",side_effect=AssertionError("reservation before hash check")):
                 with self.assertRaisesRegex(ValueError,"reviewed source hash changed"):
                     publish(p,1,expected_sha=meta["sha256"])
+
+    def test_review_plan_inventory_and_reuse(self):
+        from publish import review_plan
+        from unittest.mock import patch
+        import hashlib
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);self.fixture(p);_,meta=package(p)
+            existing=dict(meta,id="731850126053739885",compiled=False)
+            with patch("publish.resolve_existing",return_value=existing), patch("publish.call",side_effect=AssertionError("unexpected reservation")):
+                plan=review_plan(p)
+            self.assertEqual(plan["status"],"already-registered")
+            self.assertEqual(plan["existing"]["id"],existing["id"])
+            self.assertEqual(plan["source"]["sha256"],meta["sha256"])
+            entry=next(f for f in plan["files"] if f["path"]=="src.cpp")
+            self.assertEqual(entry["sha256"],hashlib.sha256(b"// example").hexdigest())
+            self.assertNotIn("build/large.bin",[f["path"] for f in plan["files"]])
+            with patch("publish.resolve_existing",return_value=None):
+                self.assertEqual(review_plan(p)["status"],"not-registered")
+
+    def test_review_plan_outage_not_absence(self):
+        from publish import review_plan
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);self.fixture(p)
+            with patch("publish.resolve_existing",side_effect=HTTPError("url",503,"unavailable",{},None)):
+                with self.assertRaises(HTTPError):review_plan(p)

@@ -20,3 +20,6 @@ The CLI, publisher and resolver smoke workflow identify themselves with descript
 
 ### Bind review to the archive
 The publisher accepts `--expected-sha256` with the explicit publication flag. Use the SHA-256 from a reviewed dry run; a changed archive fails before any lookup, credentials or reservation. This is an additional optional review binding, not a replacement for authorization, source review or the storage limits. A successful lookup or source publication is not game runtime verification.
+
+### Read-only registration plan
+Run the publisher with `--plan` to inspect the exact archive file inventory and SHA-256 plus current registration state in one JSON response. No credentials, storage reservation or expiry renewal are required. A service error is not a missing source. Newly uploaded archives are re-resolved by exact identity before the publisher reports confirmed registration. If confirmation fails after upload, retry read-only lookup, not publication.
