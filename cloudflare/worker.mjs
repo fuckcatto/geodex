@@ -5,15 +5,40 @@ function json(data,status=200,head=false){return new Response(head?null:JSON.str
 function valid(m,id,size,now){
  return !!m && m.schema===1 && m.id===id && m.status==="source-reviewed" && typeof m.name==="string" && m.name.length>0 && m.name.length<=120 && !/[\p{C}]/u.test(m.name) && typeof m.modId==="string" && m.modId.length<=100 && /^[a-z0-9_-]+\.[a-z0-9_.-]+$/.test(m.modId) && !m.modId.includes("..") && !m.modId.endsWith(".") && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(m.modId) && typeof m.version==="string" && m.version.length<=80 && /^v?\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)?$/.test(m.version) && m.platform==="win" && m.gd==="2.2091" && m.geode==="6.0.0" && /^[a-f0-9]{64}$/.test(m.sha256) && Number.isInteger(m.bytes) && m.bytes===size && size>3 && size<=MAX_BYTES && Number.isSafeInteger(m.expiresAt) && m.expiresAt>now && m.expiresAt<=now+TTL_DAYS*86400+300;
 }
+
+async function digest(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),n=>n.toString(16).padStart(2,"0")).join("");}
+async function upload(request,env,id,now){
+ const token=(request.headers.get("Authorization")||"").match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+ if(!token)return json({error:"single-use upload authorization required"},401);
+ const th=await digest(new TextEncoder().encode(token));
+ const row=await env.QUOTA.prepare("SELECT * FROM reservations WHERE id=? AND token_hash=? AND state='reserved' AND upload_until>?").bind(id,th,now).first();
+ if(!row)return json({error:"invalid, used or expired authorization"},403);
+ let m;try{m=JSON.parse(row.metadata)}catch{return json({error:"invalid reservation"},409);}
+ if(!valid(m,id,row.bytes,now)||m.sha256!==row.sha256||m.expiresAt!==row.expires_at)return json({error:"invalid reservation"},409);
+ const length=request.headers.get("Content-Length");
+ if(length!==null&&Number(length)!==row.bytes)return json({error:"incorrect archive size"},413);
+ if(!request.body)return json({error:"archive required"},400);
+ const reader=request.body.getReader(),b=new Uint8Array(row.bytes);let offset=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>b.length){await reader.cancel();return json({error:"archive exceeds reservation"},413);}b.set(value,offset);offset+=value.length;}}finally{reader.releaseLock();}
+ if(offset!==b.length||b[0]!==80||b[1]!==75||b[2]!==3||b[3]!==4||await digest(b)!==row.sha256)return json({error:"archive does not match approved hash"},409);
+ const claimed=await env.QUOTA.prepare("UPDATE reservations SET state='claimed' WHERE id=? AND token_hash=? AND state='reserved' AND upload_until>unixepoch()").bind(id,th).run();
+ if(claimed.meta.changes!==1)return json({error:"authorization already used"},409);
+ // Keep reservation even if upload fails: no quota refund or duplicate writes.
+ await env.PROJECTS.put("project:"+id,b,{expiration:row.expires_at,metadata:m});
+ await env.QUOTA.prepare("UPDATE reservations SET state='published' WHERE id=? AND state='claimed'").bind(id).run();
+ return json({id,status:"source-reviewed",expiresAt:row.expires_at,sha256:row.sha256,compiled:false},201);
+}
+
 export default {async fetch(request,env){
  const url=new URL(request.url),head=request.method==="HEAD";
- if(request.method!=="GET"&&!head)return json({error:"read-only API; authorized publisher required"},405);
+ if(request.method!=="GET"&&!head&&request.method!=="POST")return json({error:"method not allowed"},405);
  const now=Math.floor(Date.now()/1000);
- if(url.pathname==="/health")return json({service:"geodex",api:1,storage:"kv",mode:"source-preview",publicUploads:false,defaultTtlDays:TTL_DAYS,maxCompressedBytes:MAX_BYTES,publisherBudgetBytes:MAX_STORAGE},200,head);
+ if(url.pathname==="/health"&&request.method!=="POST")return json({service:"geodex",api:1,storage:"kv",mode:"source-preview",publicUploads:false,authorizedUploads:true,atomicReservations:true,defaultTtlDays:TTL_DAYS,maxCompressedBytes:MAX_BYTES,publisherBudgetBytes:MAX_STORAGE},200,head);
  const match=url.pathname.match(/^\/v1\/projects\/([1-9][0-9]{15,19})(\/source)?$/);
  if(!match)return json({error:"not found"},404,head);
  try{
   const id=match[1];
+  if(request.method==="POST"){if(!match[2])return json({error:"method not allowed"},405);return await upload(request,env,id,now);}
   const {value,metadata:m}=await env.PROJECTS.getWithMetadata("project:"+id,{type:"arrayBuffer",cacheTtl:30});
   if(!value||!m||!Number.isSafeInteger(m.expiresAt)||m.expiresAt<=now)return json({error:"project missing or expired"},404,head);
   if(!valid(m,id,value.byteLength,now))return json({error:"project unavailable"},409,head);
