@@ -1,7 +1,7 @@
 # Geodex Terminal
 Windows PowerShell 5.1+; no compiler required. Preview, not yet tested on a real game installation.
 
-The public package-manager distribution is pending. See [native CLI release plan](packaging/README.md). The following legacy developer-preview setup is not the public installation method.
+Scoop is the primary native developer-preview distribution. See [Scoop publication and verification](packaging/README.md). Use the Scoop instructions only after the bucket manifest and release are published. The following PowerShell setup is legacy.
 
 Paste the single setup command into PowerShell only after reviewing the repository. It downloads a fresh installer, opens it for review, and asks before execution. The installer also asks before installing its CLI.
 ```powershell

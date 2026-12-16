@@ -1,15 +1,17 @@
 # Package manager distribution
 
-Target: WinGet first, Chocolatey second. The Windows native Go CLI is a preview replacement for the PowerShell CLI; it has the same seven commands and uses compatible local project state. It does not execute a downloaded setup script or change execution policy.
+Scoop is the primary preview distribution. This repository is its own custom bucket; the published manifest lives at `bucket/geodex.json`. The native x64 Windows executable is a developer preview, not a signed or runtime-validated stable release.
 
-The native CLI workflow builds a Windows executable, runs unit tests and help/list smoke checks, hashes the executable, and creates a draft WinGet manifest. Artifacts are for review, not public releases.
+The Scoop preview workflow builds the exact commit, runs Go unit tests, checks the native help/version/list commands, publishes an immutable prerelease asset, downloads it again, compares SHA-256, and exercises Scoop install and uninstall in Windows CI before committing the manifest. No installer or elevation hooks are included.
 
-## Release gate
-1. Confirm license and package identifier availability.
-2. Review native implementation and dependencies. Test install, update, rollback, removal and detection on a real Windows Geometry Dash installation with a trusted test mod. Confirm Windows architecture and manifest fields.
-3. Publish an immutable release asset `geodex.exe` tagged `cli-v0.1.0`. Verify the actual release download SHA-256 matches the candidate; consider Authenticode signing before public distribution.
-4. Validate and submit the manifest to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) via the official process. A manifest file in this repo alone does not make a package available.
-5. Only after acceptance and clean installation verification, show the final `winget install` command on the website.
-6. For Chocolatey, prepare a reviewed portable package containing the same verified executable, choose the package ID and license, and submit to its community moderation process. Do not advertise that command until published.
+Once the manifest exists and the publication workflow succeeds, users who already have Scoop can run:
 
-A package manager does not make software automatically safe. Never bypass script policies, malware detection or signing warnings. No publishing credentials belong in source control. No packages have been submitted by this commit.
+```powershell
+scoop bucket add geodex https://github.com/fuckcatto/geodex.git
+scoop install geodex/geodex
+geodex --version
+```
+
+Use `scoop update geodex` for later published versions. Scoop installs the CLI, not Geometry Dash, Geode, Podman, or user mods. The compiler requires separately approved setup. Source registry access and real game runtime verification are independent release gates.
+
+WinGet and Chocolatey stable distribution remain deferred. Do not submit the draft WinGet manifests until the release, licensing, clean Windows and game compatibility gates pass. Never disable security checks or bypass execution policy to run the preview.

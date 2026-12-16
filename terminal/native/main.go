@@ -218,7 +218,7 @@ func run(args []string)error{
  cmd:="help";if len(args)>0{cmd=args[0]}
  fmt.Printf("\n  G E O D E X .\n  %s\n\n",clean(cmd))
  if cmd=="help"||cmd=="--help"||cmd=="-h"{fmt.Println("  resolve | install | build | update | uninstall | rollback | logs <project-id>\n  doctor | list | compiler setup");return nil}
- if cmd=="--version"{fmt.Println("0.1.0");return nil}
+ if cmd=="--version"{fmt.Println("0.1.1");return nil}
  if cmd=="compiler"{return compilerSetup(args[1:])}
  if cmd=="resolve"{if len(args)!=2||!idRE.MatchString(args[1]){return errors.New("enter a 16–20 digit project ID")};return showResolution(args[1])}
  if runtime.GOOS!="windows"{return errors.New("Windows only")}
@@ -258,7 +258,7 @@ func run(args []string)error{
   }
  }
  var r Record
- if legacy!=nil{r=*legacy}else{r,e=getRecord(id);if e!=nil{return e}};target:filepath.Join(mods,r.ModID+".geode")
+ if legacy!=nil{r=*legacy}else{r,e=getRecord(id);if e!=nil{return e}};target:=filepath.Join(mods,r.ModID+".geode")
  if cmd=="update"&&old==nil{return errors.New("not installed; use install first")}
  if old!=nil{if old.Current.ModID!=r.ModID{return errors.New("registry mod ID changed")};if e=assertOwned(old,mods,target);e!=nil{return e};if old.Current.SHA==r.SHA{good("Already up to date.");return nil};if cmd=="install"{return errors.New("already installed; use update")}}else if _,e=os.Lstat(target);!os.IsNotExist(e){return errors.New("unmanaged mod exists; refusing overwrite")}
  step("Game mods: "+mods);step("Target: GD "+r.GD+" / Geode "+r.Geode+" / Windows");step(fmt.Sprintf("Runtime tested: %t",r.RuntimeTested));step("Source commit: "+r.Commit)
