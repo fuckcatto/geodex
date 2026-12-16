@@ -35,3 +35,17 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Help failed'}
           & powershell.exe -NoProfile -File terminal/geodex.ps1 list
           if($LASTEXITCODE -ne 0){throw 'List failed'}
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.51.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/browser_check.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site-browser-preview
+          path: geodex-*.png

@@ -1,0 +1,29 @@
+import unittest
+from html.parser import HTMLParser
+from pathlib import Path
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__(); self.ids=set(); self.duplicates=set(); self.assets=[]
+    def handle_starttag(self,tag,attrs):
+        a=dict(attrs)
+        if 'id' in a:
+            if a['id'] in self.ids: self.duplicates.add(a['id'])
+            self.ids.add(a['id'])
+        if tag in ('script','link','img'): self.assets.append(a)
+class SiteTests(unittest.TestCase):
+    def test_bundled_homepage(self):
+        text=Path('index.html').read_text()
+        page=Page();page.feed(text)
+        self.assertFalse(page.duplicates)
+        self.assertTrue({'site-styles','site-runtime','home','agent-url','agent-url-2','lookup','project-id','show-lookup','open-ai'} <= page.ids)
+        self.assertIn('[hidden]{display:none!important}',text)
+        self.assertNotIn('href="assets/site.css"',text)
+        self.assertNotIn('src="assets/site.js"',text)
+        self.assertIn('data:image/svg+xml,',text)
+    def test_agent_pages(self):
+        for path in ('ai/index.html','ai/claude/index.html','ai/chatgpt/index.html','ai/deepseek/index.html'):
+            text=Path(path).read_text()
+            self.assertIn('<article>',text)
+            self.assertIn('assets/devcat-v3.svg',text)
+            self.assertNotIn('<script',text)
+if __name__=='__main__':unittest.main()
