@@ -91,11 +91,13 @@ def call(url,method="GET",body=None,content_type=None):
     return result
 
 PUBLIC = "https://geodex-api.formline-app-d6e2.workers.dev/v1/projects/"
+USER_AGENT = "Geodex-Publisher/1.0 (+https://geodex.work/)"
 
 def resolve_existing(meta):
     """Read-only exact-content lookup; no expiry renewal."""
     try:
-        with urllib.request.urlopen(PUBLIC+"resolve/"+meta["sha256"],timeout=30) as response:
+        req=urllib.request.Request(PUBLIC+"resolve/"+meta["sha256"],headers={"User-Agent":USER_AGENT})
+        with urllib.request.urlopen(req,timeout=30) as response:
             found=json.load(response)
     except urllib.error.HTTPError as e:
         if e.code==404: return None
@@ -135,7 +137,7 @@ def publish(root,days,project_id=None):
         raise
     # The only credential sent to the Worker is the scoped, single-use token.
     target="https://geodex-api.formline-app-d6e2.workers.dev/v1/projects/"+project_id+"/source"
-    req=urllib.request.Request(target,data=raw,method="POST",headers={"Authorization":"Bearer "+token,"Content-Type":"application/zip"})
+    req=urllib.request.Request(target,data=raw,method="POST",headers={"Authorization":"Bearer "+token,"Content-Type":"application/zip","User-Agent":USER_AGENT})
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self,*args,**kwargs): return None
     with urllib.request.build_opener(NoRedirect()).open(req,timeout=30) as response:

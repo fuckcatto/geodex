@@ -14,3 +14,6 @@ The existing GitHub repository hosts Geodex itself, not arbitrary user projects.
 
 ## Exact source identity
 After migration 003 and resolver deployment, GET /v1/projects/resolve/<sha256> returns normal ID metadata for an active identical reviewed archive without extending expiry. Use `python cloudflare/publish.py SOURCE --resolve` for read-only lookup. The publisher checks before accessing credentials or reserving storage. The unique SHA index prevents concurrent duplicate reservations, including pending uploads. Pending or expired reservations block a second copy until normal cleanup. Changed bytes need a new ID. Maintainers can use `--existing-id ID` with explicit publication consent for a verified unpublished legacy project. Apply migration 003 before enabling the resolver. Public lookup grants no publishing authority.
+
+## HTTP client identification
+The CLI, publisher and resolver smoke workflow identify themselves with descriptive Geodex User-Agent headers rather than default library identifiers. Cloudflare documents this for error 1010 on workers.dev. It does not change access policy, reservation authorization or quota checks. See https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/ .

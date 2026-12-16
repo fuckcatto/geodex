@@ -91,7 +91,9 @@ func (e *downloadStatusError) Error() string {return fmt.Sprintf("download from 
 func notFound(err error) bool {var e *downloadStatusError;return errors.As(err,&e)&&e.Status==http.StatusNotFound}
 func fetch(address string, limit int64, out io.Writer) error {
  u,e:=url.Parse(address);if e!=nil||u.Scheme!="https"||u.User!=nil||(u.Hostname()!="github.com"&&u.Hostname()!="raw.githubusercontent.com"&&u.Hostname()!="geodex-api.formline-app-d6e2.workers.dev"){return errors.New("invalid download URL")}
- resp,e:=client.Get(address);if e!=nil{return e};defer resp.Body.Close()
+ req,e:=http.NewRequest(http.MethodGet,address,nil);if e!=nil{return e}
+ req.Header.Set("User-Agent","Geodex-CLI/0.1.1 (+https://geodex.work/)")
+ resp,e:=client.Do(req);if e!=nil{return e};defer resp.Body.Close()
  if resp.StatusCode!=200{return &downloadStatusError{Host:u.Hostname(),Status:resp.StatusCode}}
  if resp.ContentLength>limit{return errors.New("download exceeds size limit")}
  n,e:=io.Copy(out,io.LimitReader(resp.Body,limit+1));if e!=nil{return e};if n>limit{return errors.New("download exceeds size limit")};return nil

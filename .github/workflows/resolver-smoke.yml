@@ -27,7 +27,7 @@ jobs:
           project=os.environ["PROJECT_ID"]
           assert re.fullmatch(r"[1-9][0-9]{15,19}",project)
           def get(path,method="GET"):
-              with urllib.request.urlopen(urllib.request.Request(urllib.parse.urljoin(origin,path),method=method),timeout=20) as response:
+              with urllib.request.urlopen(urllib.request.Request(urllib.parse.urljoin(origin,path),method=method,headers={"User-Agent":"Geodex-Resolver-CI/1.0 (+https://geodex.work/)"}),timeout=20) as response:
                   return response.status, response.read()
           # Separate edge reachability from source identity failures.
           try:
