@@ -6,3 +6,5 @@ The Windows container supports Geode 6.0.0 / GD 2.2091. Verify the version pair 
 Release tag: project-<id>-v<version-without-v>. Asset: <mod-id>.geode. Only register the candidate after checking that the release asset exists and matches its SHA-256. GitHub's artifact expiry is not a permanent download URL. The release asset is the permanent install source. Keep previous versions for rollback. If the agent cannot publish a release, tell the user which permission or step is missing. Never advertise an install ID before registration.
 
 The check workflow runs Python package-validation tests, JS syntax check, and PowerShell syntax and help/list smoke checks. Passing checks do not establish real game compatibility.
+
+New Cloudflare projects use the native local-build preview and exact-source lookup, not the central GitHub build workflow. The offline and live integration tests passed for a first-party smoke sample; actual Windows game runtime remains separate.
