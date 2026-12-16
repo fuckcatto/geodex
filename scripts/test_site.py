@@ -40,7 +40,9 @@ class SiteTests(unittest.TestCase):
         small = Path('assets/devcat-small.svg').read_text(encoding='utf-8')
         self.assertIn('stroke-width="4.4"', small)
         self.assertNotIn('<circle', small)
-        self.assertIn('M20 64 L12 77 L28 77 Z', small)
+        self.assertIn('M12 69 L3 84 L20 85 Z', small)
+        self.assertIn('fill="#F5F5F5" stroke="none"', small)
+        self.assertIn('M48 105 C22 111 9 99 11 83', small)
         self.assertEqual(sum(unquote(e) == small for e in embeds), 2)
     def test_canonical_domain(self):
         old = 'https://' + 'fuckcatto.github.io' + '/geodex/'
