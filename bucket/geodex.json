@@ -1,11 +1,11 @@
 {
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Geodex native CLI developer preview for Geometry Dash mod management",
   "homepage": "https://geodex.work/",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/fuckcatto/geodex/releases/download/cli-v0.1.3/geodex.exe",
-      "hash": "a23cab494e12a183b814bdc3508ce2f150b899131d5946006180c5d739c498b5"
+      "url": "https://github.com/fuckcatto/geodex/releases/download/cli-v0.1.4/geodex.exe",
+      "hash": "cc555665c4820d124414c854dafa1ee6942cbf3f2f1ee219e1cfc7d6ca9a1ea1"
     }
   },
   "bin": "geodex.exe",
