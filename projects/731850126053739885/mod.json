@@ -1,0 +1,76 @@
+{
+  "geode": "6.0.0",
+  "gd": {
+    "win": "2.2091"
+  },
+  "id": "formline.dash-chaos",
+  "name": "Dash Chaos",
+  "version": "v0.5.3",
+  "developer": "Formline",
+  "description": "Offline audience simulator with a custom event feed and local unranked sandbox.",
+  "settings": {
+    "host-username": {
+      "name": "Host username (offline label)",
+      "type": "string",
+      "default": "",
+      "description": "Saved locally. This does not connect to TikTok."
+    },
+    "enabled": {
+      "name": "Enable offline sandbox",
+      "type": "bool",
+      "default": true
+    },
+    "likes-goal": {
+      "name": "Simulated likes per mini event",
+      "type": "int",
+      "default": 1000,
+      "min": 100,
+      "max": 100000
+    },
+    "test-viewer": {
+      "name": "Simulated viewer name",
+      "type": "string",
+      "default": "test_viewer"
+    },
+    "simulation-interval": {
+      "name": "Fake stream interval (seconds)",
+      "type": "int",
+      "default": 4,
+      "min": 2,
+      "max": 30
+    },
+    "duration-percent": {
+      "name": "Test effect duration (%)",
+      "type": "int",
+      "default": 100,
+      "min": 25,
+      "max": 200
+    },
+    "feed-opacity": {
+      "name": "Event panel opacity (%)",
+      "type": "int",
+      "default": 65,
+      "min": 50,
+      "max": 75
+    },
+    "event-sound": {
+      "name": "Play event sound",
+      "type": "bool",
+      "default": true
+    },
+    "normal-sandbox": {
+      "name": "Allow normal-mode sandbox (unranked)",
+      "type": "bool",
+      "default": true,
+      "description": "Allows normal-mode offline sandbox in local editor levels only; uses the native unranked test flag."
+    }
+  },
+  "resources": {
+    "sprites": [
+      "resources/*.png"
+    ],
+    "files": [
+      "resources/event.wav"
+    ]
+  }
+}

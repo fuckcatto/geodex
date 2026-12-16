@@ -1,0 +1,9 @@
+PASS: replacements, stacking, timers, protection, cleanse, 1000 chaos/reset cycles, baseline, username and like duration
+PASS: tests/engine.cpp
+PASS: tests/feed.cpp
+PASS: bounded queue, deduplication, blocked-event bypass, death survival, refresh, portal group cancellation, 10000 compatibility-aware chaos trials, drain budget
+PASS: tests/queue.cpp
+PASS: respawn delay, repeated size death lock, manual unlock, safe queue discard during callback
+PASS: tests/respawn.cpp
+PASS: local Geodex input checks (metadata, PNG, required files, no symlinks).
+NOT RUN: Windows native build and in-game testing.
