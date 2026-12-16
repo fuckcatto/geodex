@@ -41,7 +41,7 @@ export default {async fetch(request,env){
   try{
    const row=await env.QUOTA.prepare("SELECT id FROM reservations WHERE sha256=? AND state='published' AND deleting=0 AND expires_at>unixepoch()").bind(resolve[1]).first();
    if(!row)return json({error:"project missing or expired"},404,head);
-   return await this.fetch(new Request(PUBLIC_ORIGIN+"/v1/projects/"+row.id,{method:request.method}),env);
+   url.pathname="/v1/projects/"+row.id;
   }catch{return json({error:"storage temporarily unavailable"},503,head);}
  }
  const match=url.pathname.match(/^\/v1\/projects\/([1-9][0-9]{15,19})(\/source)?$/);
