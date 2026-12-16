@@ -53,7 +53,7 @@ func compilerSetup(args []string)error{
  }else if state=="stopped"{
   if e=ask("Start the Geodex compiler machine?");e!=nil{return e}
   if e=podmanMachineRun(ctx,path,"start","--update-connection=false",managedMachine);e!=nil{return e}
- }else if state!="running"{return errors.New("Geodex compiler machine is not ready")}
+ }else if state!="running"&&state!="starting"{return errors.New("Geodex compiler machine is not ready")}
  if e=awaitManagedMachine(ctx,path);e!=nil{return e}
  cli:=containerCLI{path:path,prefix:[]string{"--connection",managedMachine},podman:true}
  if osType,e:=dockerOutput(ctx,cli,"info","--format","{{.Host.OS}}");e!=nil||osType!="linux"{return errors.New("could not reach compiler machine")}

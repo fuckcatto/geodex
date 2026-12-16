@@ -27,8 +27,8 @@ The first-party SDK seed preserves the bindings generator in the prepared image 
 ### Verified developer preview
 See [Windows preview validation](packaging/preview-validation.md) for the pinned candidate, measured benchmarks, and real game test procedure. Do not advertise the preview as a stable release or publish the WinGet manifest until the remaining release gates pass.
 
-### Next candidate: read-only readiness and local lifecycle
+### v0.1.3 candidate: read-only readiness and local lifecycle
 `geodex compiler status` checks the selected Linux engine, managed rootless VM (if applicable), pinned base image and prepared SDK without starting, downloading or installing anything. `geodex status <id>` validates the local installation receipt and installed package hash without contacting the registry. Installed source IDs are immutable: repeating install/update on an intact local source package reports the installed version rather than trying to fetch an unrelated legacy release. Changed source requires a new ID. Uninstall retains a verified backup and refuses to remove externally modified packages. These changes require a new tested CLI release; they are not present in Scoop v0.1.2.
 
-### Next candidate: detected compatibility
+### v0.1.3 candidate: detected compatibility
 Windows detection reads the Geometry Dash PE build timestamp using the official Geode v6.0.0 timestamp map (recent unambiguous entries), and Geode.dll's fixed Windows version resource with its `geode/resources/geode.loader/mod.json` metadata. The two loader version sources must agree; prerelease suffixes are preserved. Unknown builds, missing or inconsistent evidence, pending updates and exact target mismatches block new installations and rollback. The game and loader are not launched. The final deployment checks compatibility again after compilation. Real installed-game validation remains required; no game binary is bundled. The dedicated Podman setup now waits a bounded period for VM startup instead of immediately failing on a transitional state.
