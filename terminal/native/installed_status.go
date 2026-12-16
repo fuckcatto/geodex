@@ -13,16 +13,16 @@ import (
 func installedStatus(states,id string)error{
  s,e:=loadState(filepath.Join(states,id,"state.json"));if e!=nil{return e}
  if s==nil{return errors.New("no installation receipt for this project")}
- if e=s.Current.validate(id);e!=nil{return e}
+ if e=validateInstalledState(s,id);e!=nil{return e}
  target:=filepath.Join(s.Directory,s.Current.ModID+".geode")
  if e=assertOwned(s,s.Directory,target);e!=nil{return e}
  if e=verify(target,s.Current);e!=nil{return e}
  good(s.Current.Name+" "+s.Current.Version+" — installed package verified")
- step("Project: "+id)
+ step("Installation ID: "+id);step("Current source/release ID: "+s.Current.ID)
  step("Game mods: "+s.Directory)
  step("Package SHA-256: "+s.Current.SHA)
  if s.Current.Origin=="local"{step("Source SHA-256: "+s.Current.SourceSHA);step("Locally compiled; public source may have expired.")}
- if s.Previous!=nil{step("Previous version recorded: "+s.Previous.Version)}
+ if s.Previous!=nil{step("Previous version recorded: "+s.Previous.Version+" ("+s.Previous.ID+")")}
  step(fmt.Sprintf("Runtime tested: %t",s.Current.RuntimeTested))
  return nil
 }

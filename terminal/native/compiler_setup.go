@@ -38,6 +38,7 @@ func compilerSetup(args []string)error{
  if e!=nil{
   winget,e:=exec.LookPath("winget");if e!=nil{return errors.New("WinGet is unavailable; install official Podman CLI first")}
   step("One-time compiler setup: Podman CLI, a rootless Linux VM, and official Geode compiler image. May require WSL2, disk space, administrator approval or a restart.")
+  if e=windowsWSLPreflight(ctx);e!=nil{return e}
   if e=ask("Install Podman CLI through WinGet?");e!=nil{return e}
   c:=exec.CommandContext(ctx,winget,"install","--id","RedHat.Podman","--exact","--source","winget");c.Stdout=os.Stdout;c.Stderr=os.Stderr;c.Stdin=os.Stdin
   if e=c.Run();e!=nil{return e}
@@ -48,6 +49,7 @@ func compilerSetup(args []string)error{
   // Inspect can fail for reasons other than absence. Confirm the exact name is not present.
   b,listErr:=exec.CommandContext(ctx,path,"machine","list","--format","{{.Name}}").Output();if listErr!=nil{return listErr}
   for _,n:=range strings.Fields(string(b)){if n==managedMachine{return errors.New("existing Geodex machine could not be inspected; refusing to modify it")}}
+  if e=windowsWSLPreflight(ctx);e!=nil{return e}
   if e=ask("Create and start a dedicated rootless Geodex Linux machine?");e!=nil{return e}
   if e=podmanMachineRun(ctx,path,"init","--rootful=false","--now","--update-connection=false",managedMachine);e!=nil{return e}
  }else if state=="stopped"{
@@ -73,4 +75,14 @@ func awaitManagedMachine(ctx context.Context,path string)error{
  deadline:=time.NewTimer(90*time.Second);defer deadline.Stop()
  tick:=time.NewTicker(2*time.Second);defer tick.Stop()
  for {state,e:=machineState(ctx,path);if e!=nil{return e};if state=="running"{return nil};if state!="starting"&&state!="stopped"{return errors.New("unexpected managed machine state: "+state)};select{case <-ctx.Done():return ctx.Err();case <-deadline.C:return errors.New("managed machine did not become ready; run compiler status");case <-tick.C:}}
+}
+
+// Read-only WSL check. Never enable Windows features, elevate, reboot or
+// change the default WSL distribution without explicit user administration.
+func windowsWSLPreflight(ctx context.Context)error{
+ path,e:=exec.LookPath("wsl.exe");if e!=nil{return errors.New("WSL is unavailable; enable official WSL2 support before Podman setup")}
+ check,cancel:=context.WithTimeout(ctx,15*time.Second);defer cancel()
+ if e=exec.CommandContext(check,path,"--status").Run();e!=nil{return errors.New("WSL status check failed; run wsl --status and complete Windows prerequisites before Podman setup")}
+ good("WSL status check passed; VM initialization still requires verification")
+ return nil
 }

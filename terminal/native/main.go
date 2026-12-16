@@ -65,6 +65,7 @@ type Record struct {
  BuildImage string `json:"buildImage,omitempty"`
 }
 type State struct {
+ AnchorID string `json:"anchorId,omitempty"`
  Directory string `json:"directory"`
  Current Record `json:"current"`
  Previous *Record `json:"previous"`
@@ -193,6 +194,8 @@ func deploy(r Record,mods,dir,statePath string,old *State,rollback bool)error{
  return deployChecked(r,mods,dir,statePath,old,rollback,func()error{if e:=closed();e!=nil{return e};return checkCompatibility(filepath.Dir(filepath.Dir(mods)),r)})
 }
 func deployChecked(r Record,mods,dir,statePath string,old *State,rollback bool,checkGame func()error)error{
+ if e:=r.validate(r.ID);e!=nil{return e}
+ if old!=nil&&old.Current.ModID!=r.ModID{return errors.New("cannot replace a different mod")}
  target:=filepath.Join(mods,r.ModID+".geode")
  f,e:=os.CreateTemp(dir,"incoming-*.geode");if e!=nil{return e};incoming:=f.Name();defer os.Remove(incoming)
  if rollback||r.Origin=="local"{f.Close();e=copyFile(filepath.Join(dir,r.SHA+".geode"),incoming,false)}else{step("Downloading package");e=fetch(r.Asset,maxPackage,f);ce:=f.Close();if e==nil{e=ce}}
@@ -204,13 +207,16 @@ func deployChecked(r Record,mods,dir,statePath string,old *State,rollback bool,c
  if old!=nil {
   if e=assertOwned(old,mods,target);e!=nil{return e}
   backup=filepath.Join(dir,old.Current.SHA+".geode")
-  if e=copyFile(target,backup,false);e!=nil{return e};prior=&old.Current
+  if e=copyFile(target,backup,false);e!=nil{return e};if e=verify(backup,old.Current);e!=nil{return e};prior=&old.Current
  }else{if _,e=os.Lstat(target);!os.IsNotExist(e){return errors.New("unmanaged mod exists; refusing overwrite")}}
+ if e=checkGame();e!=nil{return e}
+ if old!=nil{if e=assertOwned(old,mods,target);e!=nil{return e}}
  if old==nil {
   // Hard link fails if an unmanaged file appeared after the initial check.
   if e=os.Link(stage.Name(),target);e!=nil{return fmt.Errorf("could not create managed package without overwrite: %w",e)}
  }else if e=os.Rename(stage.Name(),target);e!=nil{return e}
- if e=saveState(statePath,State{Directory:mods,Current:r,Previous:prior});e!=nil{
+ anchor:=r.ID;if old!=nil{anchor=old.Current.ID;if old.AnchorID!=""{anchor=old.AnchorID}}
+ if e=saveState(statePath,State{AnchorID:anchor,Directory:mods,Current:r,Previous:prior});e!=nil{
   var restore error;if old==nil{restore=os.Remove(target)}else{restore=copyFile(backup,target,false)}
   if restore!=nil{return fmt.Errorf("state write failed: %v; restore failed: %v; backup: %s",e,restore,backup)};return e
  }
@@ -219,7 +225,7 @@ func deployChecked(r Record,mods,dir,statePath string,old *State,rollback bool,c
 func run(args []string)error{
  cmd:="help";if len(args)>0{cmd=args[0]}
  fmt.Printf("\n  G E O D E X .\n  %s\n\n",clean(cmd))
- if cmd=="help"||cmd=="--help"||cmd=="-h"{fmt.Println("  resolve | install | build | update | uninstall | rollback | logs <project-id>\n  doctor | list | status <project-id> | compiler status | compiler setup");return nil}
+ if cmd=="help"||cmd=="--help"||cmd=="-h"{fmt.Println("  resolve | install | build | update | uninstall | rollback | logs <project-id>\n  upgrade <installed-id> <new-source-id>\n  doctor | list | status <project-id> | compiler status | compiler setup");return nil}
  if cmd=="--version"{fmt.Println("0.1.3");return nil}
  if cmd=="compiler"{if len(args)==2&&args[1]=="status"{return compilerStatus()};return compilerSetup(args[1:])}
  if cmd=="resolve"{if len(args)!=2||!idRE.MatchString(args[1]){return errors.New("enter a 16–20 digit project ID")};return showResolution(args[1])}
@@ -227,7 +233,8 @@ func run(args []string)error{
  states,e:=root();if e!=nil{return e}
  if cmd=="doctor"{g,e:=findGame();if e!=nil{return e};good("Geometry Dash: "+g);m,e:=findMods();if e!=nil{return e};good("Geode mods: "+m);return reportGameVersions(g)}
  if cmd=="status"{if len(args)!=2||!idRE.MatchString(args[1]){return errors.New("enter a 16–20 digit project ID")};return installedStatus(states,args[1])}
- if cmd=="list"{entries,e:=os.ReadDir(states);if os.IsNotExist(e){step("No managed projects.");return nil};if e!=nil{return e};for _,entry:=range entries{if entry.IsDir()&&idRE.MatchString(entry.Name()){s,e:=loadState(filepath.Join(states,entry.Name(),"state.json"));if e!=nil{return e};if s!=nil{step(s.Current.ID+"  "+s.Current.Name+"  "+s.Current.Version)}}};return nil}
+ if cmd=="list"{entries,e:=os.ReadDir(states);if os.IsNotExist(e){step("No managed projects.");return nil};if e!=nil{return e};for _,entry:=range entries{if entry.IsDir()&&idRE.MatchString(entry.Name()){s,e:=loadState(filepath.Join(states,entry.Name(),"state.json"));if e!=nil{return e};if s!=nil{if e=validateInstalledState(s,entry.Name());e!=nil{return e};step(entry.Name()+"  "+s.Current.Name+"  "+s.Current.Version+"  (source/release "+s.Current.ID+")")}}};return nil}
+ if cmd=="upgrade"{if len(args)!=3||!idRE.MatchString(args[1])||!idRE.MatchString(args[2]){return errors.New("usage: geodex upgrade <installed-id> <new-source-id>")};return upgradeProject(states,args[1],args[2])}
  switch cmd{case "install","build","update","uninstall","rollback","logs":default:return errors.New("unknown command; run geodex help")}
  if len(args)!=2||!idRE.MatchString(args[1]){return errors.New("enter a 16–20 digit project ID")}
  id:=args[1]
@@ -237,18 +244,18 @@ func run(args []string)error{
  dir:=filepath.Join(states,id);if e=os.MkdirAll(dir,0700);e!=nil{return e}
  lock:=filepath.Join(dir,"operation.lock");l,e:=os.OpenFile(lock,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600);if e!=nil{return errors.New("another operation may be active; inspect the project lock before retrying")};l.Close();defer os.Remove(lock)
  statePath:=filepath.Join(dir,"state.json");old,e:=loadState(statePath);if e!=nil{return e}
- if old!=nil{if e=old.Current.validate(id);e!=nil{return e}}
+ if old!=nil{if e=validateInstalledState(old,id);e!=nil{return e}}
  if old!=nil&&old.Current.Origin=="local"&&(cmd=="install"||cmd=="update"){
   if e=assertOwned(old,mods,filepath.Join(mods,old.Current.ModID+".geode"));e!=nil{return e}
   good("Already installed: "+old.Current.Name+" "+old.Current.Version)
-  step("Source IDs are immutable; a changed source version requires a new project ID. The installed package remains usable after source expiry.")
+  step("Source IDs are immutable; use geodex upgrade "+id+" <new-source-id> for a reviewed replacement. Installed packages remain usable after source expiry.")
   return nil
  }
  if cmd=="uninstall"||cmd=="rollback"{
   if old==nil{return errors.New("not installed by Geodex")}
   target:=filepath.Join(mods,old.Current.ModID+".geode");if e=assertOwned(old,mods,target);e!=nil{return e}
   if cmd=="uninstall"{if e=ask("Remove "+old.Current.Name+" and keep configuration?");e!=nil{return e};return uninstallChecked(old,mods,dir,statePath,closed)}
-  if old.Previous==nil||old.Previous.ModID!=old.Current.ModID{return errors.New("no previous version available")};if e=old.Previous.validate(id);e!=nil{return e}
+  if old.Previous==nil||old.Previous.ModID!=old.Current.ModID{return errors.New("no previous version available")};if e=old.Previous.validate(old.Previous.ID);e!=nil{return e}
   if e=checkCompatibility(filepath.Dir(filepath.Dir(mods)),*old.Previous);e!=nil{return e}
   step("Rollback target: GD "+old.Previous.GD+" / Geode "+old.Previous.Geode)
   if e=ask("Restore "+old.Previous.Version+" after checking compatibility?");e!=nil{return e};return deploy(*old.Previous,mods,dir,statePath,old,true)
