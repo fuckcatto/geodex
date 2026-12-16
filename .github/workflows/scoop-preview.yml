@@ -76,121 +76,7 @@ jobs:
         env:
           GEODEX_TEST_COMPILER: '1'
           GEODEX_CONTAINER_ENGINE: docker
-        run: go test -v -run '^TestOfflineCompilerIntegration
-    if: github.ref == 'refs/heads/main'
-    runs-on: windows-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-      - uses: actions/download-artifact@v4
-        with:
-          name: scoop-preview-executable
-          path: ${{ runner.temp }}/geodex-candidate
-      - name: Publish immutable preview and verify public download
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $candidate = Join-Path $env:RUNNER_TEMP 'geodex-candidate'
-          $exe = Join-Path $candidate 'geodex.exe'
-          $hash = (Get-Content (Join-Path $candidate 'SHA256.txt') -Raw).Trim()
-          if ($hash -notmatch '^[a-f0-9]{64}$' -or (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw 'Artifact checksum mismatch' }
-          $tag = "cli-v$env:PREVIEW_VERSION"
-          $existing = gh release view $tag --repo $env:GITHUB_REPOSITORY --json tagName 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create $tag $exe --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Geodex CLI $env:PREVIEW_VERSION (developer preview)" --prerelease --notes "Unsigned Windows x64 CLI preview. Go tests, CLI smoke checks and isolated compiler integration passed. Actual Windows game runtime and clean Windows compiler provisioning remain unverified. No game, compiler or mods are bundled."
-            if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
-          }
-          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/geodex.exe"
-          $download = Join-Path $candidate 'public-download.exe'
-          Invoke-WebRequest -Uri $url -OutFile $download -MaximumRedirection 5
-          if ((Get-FileHash $download -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw 'Public asset differs from tested candidate; refusing manifest publication' }
-          $manifest = [ordered]@{
-            version = $env:PREVIEW_VERSION
-            description = 'Geodex native CLI developer preview for Geometry Dash mod management'
-            homepage = 'https://geodex.work/'
-            architecture = @{ '64bit' = @{ url = $url; hash = $hash } }
-            bin = 'geodex.exe'
-            notes = 'Developer preview. Unsigned; game runtime and source service availability are not guaranteed. Compiler setup is separate.'
-          }
-          $stage = Join-Path $env:RUNNER_TEMP 'scoop-manifest'
-          New-Item -ItemType Directory -Force $stage | Out-Null
-          $manifest | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8NoBOM (Join-Path $stage 'geodex.json')
-      - name: Verify Scoop installation and removal
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $env:SCOOP = Join-Path $env:RUNNER_TEMP 'geodex-scoop-test'
-          $env:SCOOP_GLOBAL = Join-Path $env:RUNNER_TEMP 'geodex-scoop-global'
-          $env:XDG_CONFIG_HOME = Join-Path $env:RUNNER_TEMP 'geodex-scoop-config'
-          foreach ($dir in @('apps/scoop','shims','buckets','cache','persist')) {
-            New-Item -ItemType Directory -Force (Join-Path $env:SCOOP $dir) | Out-Null
-          }
-          $src = Join-Path $env:SCOOP 'apps/scoop/current'
-          git clone --depth 1 https://github.com/ScoopInstaller/Scoop.git $src
-          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch official Scoop' }
-          @{ last_update = (Get-Date).ToString('o') } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM (Join-Path $env:SCOOP 'config.json')
-          $scoop = Join-Path $src 'bin/scoop.ps1'
-          $manifest = Join-Path $env:RUNNER_TEMP 'scoop-manifest/geodex.json'
-          & $scoop install $manifest
-          if ($LASTEXITCODE -ne 0) { throw 'Scoop install failed' }
-          $installed = Join-Path $env:SCOOP 'apps/geodex/current/geodex.exe'
-          if (-not (Test-Path $installed)) { throw 'Scoop did not install the executable' }
-          $expected = (Get-Content $manifest -Raw | ConvertFrom-Json).architecture.'64bit'.hash
-          if ((Get-FileHash $installed -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Scoop installed wrong bytes' }
-          $shim = Join-Path $env:SCOOP 'shims/geodex.exe'
-          if (-not (Test-Path $shim)) { throw 'Scoop did not create executable shim' }
-          $version = & $shim --version
-          if ($LASTEXITCODE -ne 0 -or ($version | Select-Object -Last 1).Trim() -ne $env:PREVIEW_VERSION) { throw 'Scoop shim smoke failed' }
-          & $scoop uninstall geodex
-          if ($LASTEXITCODE -ne 0 -or (Test-Path $shim)) { throw 'Scoop removal failed' }
-      - name: Publish verified bucket manifest
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Force bucket | Out-Null
-          if (Test-Path bucket/geodex.json) {
-            $previous = Get-Content bucket/geodex.json -Raw | ConvertFrom-Json
-            if ([version]$previous.version -gt [version]$env:PREVIEW_VERSION) { throw 'Refusing to downgrade public bucket' }
-          }
-          Copy-Item (Join-Path $env:RUNNER_TEMP 'scoop-manifest/geodex.json') bucket/geodex.json
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- bucket/geodex.json
-          git diff --cached --quiet
-          if ($LASTEXITCODE -eq 0) { Write-Host 'Manifest already current'; exit 0 }
-          git commit -m "Publish verified Scoop preview $env:PREVIEW_VERSION"
-          if ($LASTEXITCODE -ne 0) { throw 'Manifest commit failed' }
-          git push origin HEAD:main
-          if ($LASTEXITCODE -ne 0) { throw 'Manifest push failed; refusing to overwrite concurrent changes' }
-      - name: Verify actual public bucket command
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $env:SCOOP = Join-Path $env:RUNNER_TEMP 'geodex-scoop-test'
-          $env:SCOOP_GLOBAL = Join-Path $env:RUNNER_TEMP 'geodex-scoop-global'
-          $env:XDG_CONFIG_HOME = Join-Path $env:RUNNER_TEMP 'geodex-scoop-config'
-          $scoop = Join-Path $env:SCOOP 'apps/scoop/current/bin/scoop.ps1'
-          & $scoop bucket add geodex https://github.com/fuckcatto/geodex.git
-          if ($LASTEXITCODE -ne 0) { throw 'Public bucket add failed' }
-          & $scoop install geodex/geodex
-          if ($LASTEXITCODE -ne 0) { throw 'Public bucket installation failed' }
-          $installed = Join-Path $env:SCOOP 'apps/geodex/current/geodex.exe'
-          $remote = Get-Content (Join-Path $env:SCOOP 'buckets/geodex/bucket/geodex.json') -Raw | ConvertFrom-Json
-          if ($remote.version -ne $env:PREVIEW_VERSION -or (Get-FileHash $installed -Algorithm SHA256).Hash.ToLowerInvariant() -ne $remote.architecture.'64bit'.hash) { throw 'Public bucket installed wrong version or hash' }
-          $shim = Join-Path $env:SCOOP 'shims/geodex.exe'
-          if (-not (Test-Path $shim)) { throw 'Public bucket shim missing' }
-          $version = & $shim --version
-          if ($LASTEXITCODE -ne 0 -or ($version | Select-Object -Last 1).Trim() -ne $env:PREVIEW_VERSION) { throw 'Public bucket version failed' }
-          & $scoop uninstall geodex
-          if ($LASTEXITCODE -ne 0 -or (Test-Path $shim) -or (Test-Path $installed)) { throw 'Public bucket removal failed' }
-          Write-Host 'Verified public Scoop installation, hash, shim and removal.'
- -count=1 -timeout=25m .
+        run: go test -v -run '^TestOfflineCompilerIntegration$' -count=1 -timeout=25m .
   publish:
     needs: [build, offline]
     if: github.ref == 'refs/heads/main'
@@ -219,7 +105,7 @@ jobs:
           $tag = "cli-v$env:PREVIEW_VERSION"
           $existing = gh release view $tag --repo $env:GITHUB_REPOSITORY --json tagName 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag $exe --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Geodex CLI $env:PREVIEW_VERSION (developer preview)" --prerelease --notes "Unsigned Windows x64 CLI preview. Go tests and CLI smoke checks passed. Real Geometry Dash runtime and public source registry availability remain unverified. No game, compiler or mods are bundled."
+            gh release create $tag $exe --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Geodex CLI $env:PREVIEW_VERSION (developer preview)" --prerelease --notes "Unsigned Windows x64 CLI preview. Go tests, CLI smoke checks and isolated compiler integration passed. Actual Windows game runtime and clean Windows compiler provisioning remain unverified. No game, compiler or mods are bundled."
             if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
           }
           $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/geodex.exe"
