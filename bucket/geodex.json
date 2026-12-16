@@ -4,8 +4,8 @@
   "homepage": "https://geodex.work/",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/fuckcatto/geodex/releases/download/cli-v0.1.1/geodex.exe",
-      "hash": "a9e802332873e0ca6b56afdb1c90b7d24aada960c311c5136dda6c9232e0d415"
+      "hash": "a9e802332873e0ca6b56afdb1c90b7d24aada960c311c5136dda6c9232e0d415",
+      "url": "https://github.com/fuckcatto/geodex/releases/download/cli-v0.1.1/geodex.exe"
     }
   },
   "bin": "geodex.exe",
