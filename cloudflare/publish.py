@@ -93,40 +93,32 @@ def publish(root,days):
     raw,meta=package(root)
     if not 1<=days<=TTL_DAYS: raise ValueError("retention must be 1–14 days")
     account=os.environ["GEODEX_CF_ACCOUNT"]
-    namespace=os.environ["GEODEX_CF_NAMESPACE"]
-    if not all(re.fullmatch(r"[a-f0-9]{32}",x) for x in (account,namespace)):
+    database=os.environ["GEODEX_CF_DATABASE"]
+    if not re.fullmatch(r"[a-f0-9]{32}",account) or not re.fullmatch(r"[a-f0-9-]{36}",database):
         raise ValueError("invalid Cloudflare identifiers")
-    url=f"{API}/accounts/{account}/storage/kv/namespaces/{namespace}"
-    # Single authorized publisher only: KV is eventually consistent, not an atomic quota ledger.
-    # Fail closed for unexpected keys/metadata; free-plan limits remain the provider's backstop.
-    used=0; keys=set(); cursor=""
-    while True:
-        from urllib.parse import urlencode
-        r=call(url+"/keys?"+urlencode({"limit":1000,**({"cursor":cursor} if cursor else {})}))
-        for key in r["result"]:
-            name=key["name"]
-            if not name.startswith("project:") or not isinstance(key.get("metadata",{}).get("bytes"),int):
-                raise ValueError("unexpected namespace entry; inspect storage before publishing")
-            size=key["metadata"]["bytes"]
-            if not 0<size<=MAX_BYTES: raise ValueError("invalid stored size")
-            used+=size+2048
-            keys.add(name)
-        cursor=r.get("result_info",{}).get("cursor","")
-        if not cursor: break
-    if used+len(raw)+2048>BUDGET:
-        raise ValueError("Geodex storage budget reached")
-    id=str(secrets.randbelow(9*10**17)+10**17)
-    while "project:"+id in keys:
-        id=str(secrets.randbelow(9*10**17)+10**17)
-    meta.update(id=id,expiresAt=int(time.time())+days*86400)
-    metadata=json.dumps(meta,separators=(",",":"),ensure_ascii=False).encode()
-    if len(metadata)>1024: raise ValueError("metadata too large")
-    boundary=secrets.token_hex(24)
-    body=(f'--{boundary}\r\nContent-Disposition: form-data; name="value"; filename="source.zip"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode()+raw+
-          f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n'.encode()+metadata+f'\r\n--{boundary}--\r\n'.encode())
-    from urllib.parse import quote
-    call(url+"/values/"+quote("project:"+id,safe="")+"?expiration="+str(meta["expiresAt"]),"PUT",body,"multipart/form-data; boundary="+boundary)
-    return meta
+    url=f"{API}/accounts/{account}/d1/database/{database}/query"
+    now=int(time.time())
+    project_id=str(secrets.randbelow(9*10**17)+10**17)
+    token=secrets.token_hex(32)
+    meta.update(id=project_id,expiresAt=now+days*86400)
+    metadata=json.dumps(meta,separators=(",",":"),ensure_ascii=False)
+    if len(metadata.encode())>1024: raise ValueError("metadata too large")
+    # The database trigger enforces both storage and rolling daily reservation quotas atomically.
+    sql="INSERT INTO reservations(id,token_hash,sha256,bytes,metadata,issued_at,upload_until,expires_at) VALUES(?,?,?,?,?,?,?,?)"
+    params=[project_id,hashlib.sha256(token.encode()).hexdigest(),meta["sha256"],str(len(raw)),metadata,str(now),str(now+600),str(meta["expiresAt"])]
+    result=call(url,"POST",json.dumps({"sql":sql,"params":params}).encode(),"application/json")
+    if not result["result"][0]["success"]: raise RuntimeError("reservation rejected")
+    # The only credential sent to the Worker is the scoped, single-use token.
+    target="https://geodex-api.formline-app-d6e2.workers.dev/v1/projects/"+project_id+"/source"
+    req=urllib.request.Request(target,data=raw,method="POST",headers={"Authorization":"Bearer "+token,"Content-Type":"application/zip"})
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self,*args,**kwargs): return None
+    with urllib.request.build_opener(NoRedirect()).open(req,timeout=30) as response:
+        if response.status!=201: raise RuntimeError("unexpected upload response")
+        published=json.load(response)
+    if published.get("id")!=project_id or published.get("sha256")!=meta["sha256"] or published.get("status")!="source-reviewed":
+        raise RuntimeError("invalid publication receipt")
+    return published
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
