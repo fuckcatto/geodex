@@ -14,6 +14,8 @@ with sync_playwright() as p:
         assert not page.locator('#lookup').is_visible()
         assert page.locator('#home h1').inner_text() == 'geodex.'
         assert page.locator('#home .hero img').count() == 0
+        assert page.locator('#home .home-features a').count() == 3
+        assert page.locator('#home .handoff').count() == 1
         assert not page.locator('#open-ai').is_visible()
         page.locator('[data-ai="claude"]').click()
         assert page.locator('#agent-url').get_attribute('href').endswith('/ai/claude/')

@@ -47,9 +47,9 @@ function selectAI(provider){
  document.querySelectorAll('[data-ai]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ai===provider)));
  const link=agentRoot+aiGuides[provider];
  for(const id of ['agent-url','agent-url-2']){const a=document.getElementById(id);a.href=link;a.textContent=link;}
- document.getElementById('ai-link-label').textContent='Send this link to '+aiNames[provider]+'.';
+ document.getElementById('ai-link-label').textContent='Give this link to '+aiNames[provider]+'.';
  const open=document.getElementById('open-ai');open.hidden=!aiApps[provider];
- if(aiApps[provider]){open.href=aiApps[provider];open.firstChild.textContent='Open '+aiNames[provider]+' ';}
+ if(aiApps[provider]){open.href=aiApps[provider];open.setAttribute('aria-label','Open '+aiNames[provider]);open.title='Open '+aiNames[provider];}
  else open.removeAttribute('href');
 }
 document.querySelectorAll('[data-ai]').forEach(b=>b.addEventListener('click',()=>selectAI(b.dataset.ai)));
