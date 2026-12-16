@@ -25,6 +25,7 @@ import (
 
 const repo = "https://github.com/fuckcatto/geodex"
 const registry = "https://raw.githubusercontent.com/fuckcatto/geodex/main/registry/projects/"
+const cloudRegistry = "https://geodex-api.formline-app-d6e2.workers.dev/v1/projects/"
 const maxPackage int64 = 256 * 1024 * 1024
 const maxRecord int64 = 1024 * 1024
 var idRE = regexp.MustCompile("^[1-9][0-9]{15,19}$")
@@ -81,7 +82,7 @@ func (r Record) validate(id string) error {
  return nil
 }
 func fetch(address string, limit int64, out io.Writer) error {
- u,e:=url.Parse(address);if e!=nil||u.Scheme!="https"||u.User!=nil||(u.Hostname()!="github.com"&&u.Hostname()!="raw.githubusercontent.com"){return errors.New("invalid download URL")}
+ u,e:=url.Parse(address);if e!=nil||u.Scheme!="https"||u.User!=nil||(u.Hostname()!="github.com"&&u.Hostname()!="raw.githubusercontent.com"&&u.Hostname()!="geodex-api.formline-app-d6e2.workers.dev"){return errors.New("invalid download URL")}
  resp,e:=client.Get(address);if e!=nil{return e};defer resp.Body.Close()
  if resp.StatusCode!=200{return fmt.Errorf("download returned HTTP %d",resp.StatusCode)}
  if resp.ContentLength>limit{return errors.New("download exceeds size limit")}
@@ -90,7 +91,14 @@ func fetch(address string, limit int64, out io.Writer) error {
 func getRecord(id string)(Record,error){
  var r Record;var b bytes.Buffer
  step("Resolving "+id)
- if e:=fetch(registry+id+".json",maxRecord,&b);e!=nil{return r,e}
+ if e:=fetch(registry+id+".json",maxRecord,&b);e!=nil{
+  var p bytes.Buffer
+  if pe:=fetch(cloudRegistry+id,maxRecord,&p);pe==nil{
+   var preview struct {Schema int `json:"schema"`; ID string `json:"id"`; Status string `json:"status"`; Compiled bool `json:"compiled"`; ExpiresAt int64 `json:"expiresAt"`}
+   if json.Unmarshal(p.Bytes(),&preview)==nil&&preview.Schema==1&&preview.ID==id&&preview.Status=="source-reviewed"&&!preview.Compiled&&preview.ExpiresAt>time.Now().Unix(){return r,errors.New("source preview found; local compilation is not yet supported; no native package installed")}
+  }
+  return r,e
+ }
  if e:=json.Unmarshal(b.Bytes(),&r);e!=nil{return r,e};return r,r.validate(id)
 }
 func hash(path string)(string,error){f,e:=os.Open(path);if e!=nil{return "",e};defer f.Close();h:=sha256.New();if _,e=io.Copy(h,f);e!=nil{return "",e};return hex.EncodeToString(h.Sum(nil)),nil}

@@ -1,0 +1,12 @@
+# Cloudflare source registry (preview)
+
+The existing GitHub repository hosts Geodex itself, not arbitrary user projects. The legacy GitHub build registry remains supported for reviewed releases. New Cloudflare source previews use https://geodex-api.formline-app-d6e2.workers.dev/v1/projects/<id> and /source. The ID is public, not a password.
+
+- One deterministic, lossless ZIP per project with metadata attached to the same KV value. No base64 storage, SDK copies, build folders, executable dependencies, or duplicate registry file.
+- 512 KiB compressed, 16 MiB expanded, 256 files. Default 14-day expiration (1–14 days selectable); expiry removes the remote source, not an installed local mod. Archive is immutable; publish a new ID for a changed source version.
+- Owner-authorized publisher only: use cloudflare/publish.py with scoped credentials injected via environment (never paste tokens into chat or put them in a repo). Run without the publication flag for a dry run. Review source and get explicit public-source consent before using the publication flag.
+- GEODEX_CF_ACCOUNT, GEODEX_CF_NAMESPACE, GEODEX_CF_TOKEN must be set by the maintainer's trusted environment. The connected Cloudflare API may also publish the exact reviewed bytes and metadata using the same limits and expiration. Do not grant users access to owner credentials.
+- Single authorized writer, 700 MB advisory storage budget including overhead, provider free limits shared across account. KV listing is eventually consistent and this is not an atomic public-upload quota. Keep public writes closed until authentication and an atomic reservation mechanism are tested.
+- GET lookup: one KV read; JSON metadata, expiry, SHA-256, exact game target. GET /source: one read, verifies bytes before returning. ETag supports conditional fetch; clients should cache by hash and still verify. KV propagation can take at least 30 seconds on a recently cached key. Avoid aggressive retry loops.
+- A source preview is **not** a compiled mod. Do not advertise an install command for this record. Automatic local toolchain provisioning, isolated build execution, exact-version checks and native package validation are unfinished. Never automatically execute downloaded CMake or scripts on the user's ordinary desktop with their credentials.
+- Never store secrets or confidential source in the public namespace. No R2 or paid subscription needed. Free-plan operation quotas still apply.

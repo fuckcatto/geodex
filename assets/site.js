@@ -22,7 +22,17 @@ form.addEventListener('submit',async e=>{
  if(!/^[1-9][0-9]{15,19}$/.test(id)){result.textContent='Enter a 16–20 digit project ID.';return}
  result.textContent='Looking up project…';
  try{
-  const res=await fetch('https://raw.githubusercontent.com/fuckcatto/geodex/main/registry/projects/'+id+'.json',{cache:'no-store'});
+  const cloud='https://geodex-api.formline-app-d6e2.workers.dev/v1/projects/'+id;
+  let preview=null;
+  try{const p=await fetch(cloud,{cache:'no-store',signal:AbortSignal.timeout(5000)});if(p.ok)preview=await p.json();}catch{}
+  if(token!==generation)return;
+  if(preview!==null){
+   if(preview.schema!==1||preview.id!==id||preview.status!=='source-reviewed'||preview.compiled!==false||typeof preview.name!=='string'||typeof preview.version!=='string'||!Number.isSafeInteger(preview.expiresAt)||preview.expiresAt*1000<=Date.now()||!Number.isInteger(preview.bytes)||preview.bytes<4||preview.bytes>524288||!/^[a-f0-9]{64}$/.test(preview.sha256)||preview.source!==cloud+'/source')throw Error('Invalid source record');
+   const box=el('div','');box.className='result';
+   box.append(el('h3',preview.name+' · '+preview.version),el('p','Source preview · GD '+preview.gd+' · Geode '+preview.geode),el('p','Expires '+new Date(preview.expiresAt*1000).toLocaleDateString()+' · '+Math.ceil(preview.bytes/1024)+' KiB'),el('p','Compilation pending — not installable yet.'));
+   result.replaceChildren(box);return;
+  }
+  const res=await fetch('https://raw.githubusercontent.com/fuckcatto/geodex/main/registry/projects/'+id+'.json',{cache:'no-store',signal:AbortSignal.timeout(5000)});
   if(token!==generation)return;
   if(res.status===404){result.textContent='No published build for this ID.';return}
   if(!res.ok)throw Error('Registry unavailable');

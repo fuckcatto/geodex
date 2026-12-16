@@ -1,11 +1,14 @@
 # Geodex agent protocol
 Independent toolkit, not the official Geode SDK. Your task is to turn a user's mod idea into a verified package, not merely source code.
 
+## Current Cloudflare source preview
+Read [Cloudflare source registry](cloudflare/README.md). New user projects must not be committed to the Geodex repo. The maintainer-only source publisher produces expiring preview IDs, not installable packages. General AI upload and isolated local compilation remain unfinished. Legacy reviewed GitHub releases retain their install IDs.
+
 ## Begin
 1. Read https://geodex.work/ai/ and the linked knowledge pages.
 2. Establish the user's target Geometry Dash version, Geode SDK version, OS/architecture and permitted source visibility. Public Geodex is not a place for private source, credentials, account tokens or personal data.
 3. If you lack authorized repository write or Actions access, report that precisely. A link grants no permissions. Never solicit a personal token in chat.
-4. Create a separate user-owned repo or a project directory under projects/<id> only with permission. Allocate a unique decimal string ID using cryptographic randomness (16–20 digits), check registry/projects/<id>.json and projects/<id> for collisions. Never convert it to a JS number.
+4. For legacy native builds, create a separate user-owned repo only with permission. For new Geodex source previews, use the authorized Cloudflare publisher. Allocate a unique decimal string ID using cryptographic randomness (16–20 digits), check registry/projects/<id>.json and projects/<id> for collisions. Never convert it to a JS number.
 5. Follow the build, release and delivery gates below. Keep working through build errors when authorized; don't claim to have run tools you cannot access.
 
 ## Read

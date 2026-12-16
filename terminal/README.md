@@ -10,3 +10,5 @@ Paste the single setup command into PowerShell only after reviewing the reposito
 If your PowerShell policy blocks scripts, don't weaken it. A signed distribution is planned. Reopen the terminal after setup.
 
 Commands: install, update, uninstall, rollback, doctor, list, logs. Use a decimal-string project ID for all except doctor/list. Close the game before package changes. If multiple Steam installations exist, set GEODEX_GD_PATH to the desired game folder. The CLI verifies package metadata and SHA-256; it cannot guarantee safety or automatically confirm exact installed SDK/game version yet. Backups are package-only. Public registry is initially empty.
+
+Cloudflare source-preview IDs are expiring and not installable yet; native CLI detects them without running untrusted source. See ../cloudflare/README.md.

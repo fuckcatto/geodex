@@ -15,6 +15,7 @@ jobs:
           python-version: '3.12'
       - run: python -m unittest discover -s scripts -p 'test_*.py'
       - run: node --check assets/site.js
+      - run: node --check cloudflare/worker.mjs
       - run: python -m json.tool registry/schema.json > /dev/null
   powershell:
     runs-on: windows-latest
