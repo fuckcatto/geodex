@@ -22,14 +22,26 @@ jobs:
         shell: bash
         run: |
           python - <<'PY'
-          import json, os, re, urllib.request, urllib.error
+          import json, os, re, urllib.request, urllib.error, urllib.parse
           origin="https://geodex-api.formline-app-d6e2.workers.dev/v1/projects/"
           project=os.environ["PROJECT_ID"]
           assert re.fullmatch(r"[1-9][0-9]{15,19}",project)
           def get(path,method="GET"):
-              with urllib.request.urlopen(urllib.request.Request(origin+path,method=method),timeout=20) as response:
+              with urllib.request.urlopen(urllib.request.Request(urllib.parse.urljoin(origin,path),method=method),timeout=20) as response:
                   return response.status, response.read()
-          _,body=get(project)
+          # Separate edge reachability from source identity failures.
+          try:
+              status,body=get("../../health")
+              assert status==200 and json.loads(body)["service"]=="geodex"
+              print("Public health endpoint passed")
+          except urllib.error.HTTPError as e:
+              print("Health HTTP",e.code,"content-type",e.headers.get("Content-Type"),"CF-Ray",e.headers.get("CF-Ray"))
+              raise
+          try:
+              _,body=get(project)
+          except urllib.error.HTTPError as e:
+              print("Project lookup HTTP",e.code,"content-type",e.headers.get("Content-Type"),"CF-Ray",e.headers.get("CF-Ray"))
+              raise
           direct=json.loads(body)
           assert direct["id"]==project and direct["status"]=="source-reviewed"
           sha=direct["sha256"]
