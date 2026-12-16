@@ -106,7 +106,7 @@ func verify(path string,r Record) error {
   if f.UncompressedSize64>1024*1024*1024-total{return errors.New("archive expands beyond size limit")};total+=f.UncompressedSize64
   if n=="mod.json"{meta=f};if n==r.ModID+".dll"{dll=f}
  }
- if meta==nil||meta.UncompressedSize64>maxRecord||dll==nil{return errors.New("missing package metadata or Windows binary")}
+ if meta==nil||meta.UncompressedSize64>uint64(maxRecord)||dll==nil{return errors.New("missing package metadata or Windows binary")}
  m,e:=meta.Open();if e!=nil{return e};b,e:=io.ReadAll(io.LimitReader(m,maxRecord+1));m.Close();if e!=nil{return e};if len(b)>int(maxRecord){return errors.New("metadata exceeds limit")}
  var v ModMeta;if e=json.Unmarshal(b,&v);e!=nil{return e}
  if v.ID!=r.ModID||norm(v.Version)!=norm(r.Version)||norm(v.Geode)!=norm(r.Geode)||v.GD["win"]!=r.GD{return errors.New("package metadata does not match registry")}
