@@ -10,6 +10,7 @@ import stat
 import time
 import unicodedata
 import urllib.request
+import urllib.error
 import zipfile
 from pathlib import Path
 
@@ -89,16 +90,35 @@ def call(url,method="GET",body=None,content_type=None):
     if not result.get("success"): raise RuntimeError("Cloudflare rejected request")
     return result
 
-def publish(root,days):
+PUBLIC = "https://geodex-api.formline-app-d6e2.workers.dev/v1/projects/"
+
+def resolve_existing(meta):
+    """Read-only exact-content lookup; no expiry renewal."""
+    try:
+        with urllib.request.urlopen(PUBLIC+"resolve/"+meta["sha256"],timeout=30) as response:
+            found=json.load(response)
+    except urllib.error.HTTPError as e:
+        if e.code==404: return None
+        raise
+    if not isinstance(found.get("id"),str) or not ID.fullmatch(found["id"]) or found.get("status")!="source-reviewed" or found.get("compiled") is not False or found.get("expiresAt",0)<=time.time():
+        raise RuntimeError("invalid existing project receipt")
+    for key in ("sha256","bytes","modId","version","platform","gd","geode","name"):
+        if found.get(key)!=meta[key]: raise RuntimeError("existing project identity mismatch")
+    return found
+
+def publish(root,days,project_id=None):
     raw,meta=package(root)
     if days!=1: raise ValueError("retention is 24 hours after last download")
+    existing=resolve_existing(meta)
+    if existing: return existing
+    if project_id is not None and not ID.fullmatch(project_id): raise ValueError("invalid existing project ID")
     account=os.environ["GEODEX_CF_ACCOUNT"]
     database=os.environ["GEODEX_CF_DATABASE"]
     if not re.fullmatch(r"[a-f0-9]{32}",account) or not re.fullmatch(r"[a-f0-9-]{36}",database):
         raise ValueError("invalid Cloudflare identifiers")
     url=f"{API}/accounts/{account}/d1/database/{database}/query"
     now=int(time.time())
-    project_id=str(secrets.randbelow(9*10**17)+10**17)
+    project_id=project_id or str(secrets.randbelow(9*10**17)+10**17)
     token=secrets.token_hex(32)
     meta.update(id=project_id,expiresAt=now+days*86400)
     metadata=json.dumps(meta,separators=(",",":"),ensure_ascii=False)
@@ -106,8 +126,13 @@ def publish(root,days):
     # The database trigger enforces both storage and rolling daily reservation quotas atomically.
     sql="INSERT INTO reservations(id,token_hash,sha256,bytes,metadata,issued_at,upload_until,expires_at) VALUES(?,?,?,?,?,?,?,?)"
     params=[project_id,hashlib.sha256(token.encode()).hexdigest(),meta["sha256"],str(len(raw)),metadata,str(now),str(now+600),str(meta["expiresAt"])]
-    result=call(url,"POST",json.dumps({"sql":sql,"params":params}).encode(),"application/json")
-    if not result["result"][0]["success"]: raise RuntimeError("reservation rejected")
+    try:
+        result=call(url,"POST",json.dumps({"sql":sql,"params":params}).encode(),"application/json")
+        if not result["result"][0]["success"]: raise RuntimeError("reservation rejected")
+    except (RuntimeError, urllib.error.HTTPError):
+        existing=resolve_existing(meta)
+        if existing: return existing
+        raise
     # The only credential sent to the Worker is the scoped, single-use token.
     target="https://geodex-api.formline-app-d6e2.workers.dev/v1/projects/"+project_id+"/source"
     req=urllib.request.Request(target,data=raw,method="POST",headers={"Authorization":"Bearer "+token,"Content-Type":"application/zip"})
@@ -123,11 +148,17 @@ def publish(root,days):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("source",type=Path)
+    p.add_argument("--resolve",action="store_true",help="Read-only lookup of identical reviewed source")
+    p.add_argument("--existing-id",help="Maintainer-confirmed unpublished legacy ID")
     p.add_argument("--days",type=int,default=TTL_DAYS)
     p.add_argument("--publish-reviewed-public-source",action="store_true",help="Confirm source was reviewed and explicitly authorized for public distribution")
     args=p.parse_args()
-    if args.publish_reviewed_public_source:
-        print(json.dumps(publish(args.source,args.days),indent=2))
+    if args.resolve:
+        if args.publish_reviewed_public_source or args.existing_id: p.error("--resolve is read-only")
+        _,meta=package(args.source)
+        print(json.dumps(resolve_existing(meta) or {"status":"not-registered","sha256":meta["sha256"]},indent=2))
+    elif args.publish_reviewed_public_source:
+        print(json.dumps(publish(args.source,args.days,args.existing_id),indent=2))
     else:
         raw,meta=package(args.source)
         print(json.dumps(meta,indent=2))

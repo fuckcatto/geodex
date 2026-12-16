@@ -9,7 +9,7 @@ class QuotaTests(unittest.TestCase):
         self.now=self.db.execute("SELECT unixepoch()").fetchone()[0]
     def reserve(self,i,size=524288,days=1):
         self.db.execute("INSERT INTO reservations(id,token_hash,sha256,bytes,metadata,issued_at,upload_until,expires_at) VALUES(?,?,?,?,?,?,?,?)",
-        (str(1000000000000000+i),format(i,"064x"),"a"*64,size,"{}",self.now,self.now+600,self.now+days*86400))
+        (str(1000000000000000+i),format(i,"064x"),format(i+1000,"064x"),size,"{}",self.now,self.now+600,self.now+days*86400))
     def test_daily_cap(self):
         for i in range(200): self.reserve(i)
         with self.assertRaisesRegex(sqlite3.IntegrityError,"daily reservation quota"): self.reserve(200)
@@ -32,3 +32,15 @@ class QuotaTests(unittest.TestCase):
         self.assertGreaterEqual(self.db.execute(sql,("1000000000000001",)).fetchone()[0],self.now+86399)
     def test_size(self):
         with self.assertRaises(sqlite3.IntegrityError): self.reserve(1,size=524289)
+
+    def test_duplicate_source_rejected_atomically(self):
+        self.reserve(1)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("INSERT INTO reservations(id,token_hash,sha256,bytes,metadata,issued_at,upload_until,expires_at) VALUES(?,?,?,?,?,?,?,?)",
+            ("1000000000000002","b"*64,format(1001,"064x"),524288,"{}",self.now,self.now+600,self.now+86400))
+        self.assertEqual(self.db.execute("SELECT count(*) FROM reservations").fetchone()[0],1)
+    def test_changed_source_cannot_replace_old_id(self):
+        self.reserve(1)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("INSERT INTO reservations(id,token_hash,sha256,bytes,metadata,issued_at,upload_until,expires_at) VALUES(?,?,?,?,?,?,?,?)",
+            ("1000000000000001","b"*64,"c"*64,524288,"{}",self.now,self.now+600,self.now+86400))

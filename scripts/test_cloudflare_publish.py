@@ -33,3 +33,26 @@ class PublisherTests(unittest.TestCase):
             p=Path(d);self.fixture(p)
             (p/"asset.png").write_bytes(random.Random(7).randbytes(MAX_BYTES+100))
             with self.assertRaises(ValueError):package(p)
+
+    def test_dash_chaos_existing_source(self):
+        from publish import publish
+        from unittest.mock import patch
+        import time
+        path=Path("projects/731850126053739885")
+        raw,meta=package(path)
+        self.assertEqual(meta["modId"],"formline.dash-chaos")
+        self.assertEqual(meta["version"],"v0.5.3")
+        existing=dict(meta,id="731850126053739885",compiled=False,expiresAt=int(time.time())+600)
+        with patch("publish.resolve_existing",return_value=existing), patch("publish.call",side_effect=AssertionError("duplicate reservation")):
+            self.assertEqual(publish(path,1)["id"],existing["id"])
+        self.assertEqual(package(path)[1]["sha256"],meta["sha256"])
+    def test_lookup_missing_and_error_distinct(self):
+        from publish import resolve_existing
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);self.fixture(p);_,meta=package(p)
+            with patch("publish.urllib.request.urlopen",side_effect=HTTPError("url",404,"not found",{},None)):
+                self.assertIsNone(resolve_existing(meta))
+            with patch("publish.urllib.request.urlopen",side_effect=HTTPError("url",503,"unavailable",{},None)):
+                with self.assertRaises(HTTPError):resolve_existing(meta)

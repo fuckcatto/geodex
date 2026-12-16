@@ -35,6 +35,15 @@ export default {async fetch(request,env){
  if(request.method!=="GET"&&!head&&request.method!=="POST")return json({error:"method not allowed"},405);
  const now=Math.floor(Date.now()/1000);
  if(url.pathname==="/health"&&request.method!=="POST")return json({service:"geodex",api:1,storage:"kv",mode:"source-preview",publicUploads:false,authorizedUploads:true,atomicReservations:true,idleExpiryHours:24,cleanupIntervalMinutes:15,maxCompressedBytes:MAX_BYTES,publisherBudgetBytes:MAX_STORAGE},200,head);
+ const resolve=url.pathname.match(/^\/v1\/projects\/resolve\/([a-f0-9]{64})$/);
+ if(resolve){
+  if(request.method==="POST")return json({error:"method not allowed"},405);
+  try{
+   const row=await env.QUOTA.prepare("SELECT id FROM reservations WHERE sha256=? AND state='published' AND deleting=0 AND expires_at>unixepoch()").bind(resolve[1]).first();
+   if(!row)return json({error:"project missing or expired"},404,head);
+   return await this.fetch(new Request(PUBLIC_ORIGIN+"/v1/projects/"+row.id,{method:request.method}),env);
+  }catch{return json({error:"storage temporarily unavailable"},503,head);}
+ }
  const match=url.pathname.match(/^\/v1\/projects\/([1-9][0-9]{15,19})(\/source)?$/);
  if(!match)return json({error:"not found"},404,head);
  try{

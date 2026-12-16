@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS reservations (
  deleting INTEGER NOT NULL DEFAULT 0 CHECK(deleting IN (0,1)),
  state TEXT NOT NULL DEFAULT 'reserved' CHECK(state IN ('reserved','claimed','published'))
 );
+CREATE UNIQUE INDEX IF NOT EXISTS reservation_source_sha ON reservations(sha256);
 CREATE INDEX IF NOT EXISTS reservation_expiry ON reservations(expires_at);
 CREATE INDEX IF NOT EXISTS reservation_issued ON reservations(issued_at);
 CREATE TRIGGER IF NOT EXISTS guard_reservation BEFORE INSERT ON reservations
