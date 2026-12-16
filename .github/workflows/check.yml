@@ -37,7 +37,7 @@ jobs:
           & powershell.exe -NoProfile -File terminal/geodex.ps1 list
           if($LASTEXITCODE -ne 0){throw 'List failed'}
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

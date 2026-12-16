@@ -79,28 +79,43 @@ func dockerOutput(ctx context.Context,docker string,args ...string)(string,error
 }
 func buildSource(s SourceRecord,dir string)(Record,error){
  r:=s.Record
- docker,e:=exec.LookPath("docker");if e!=nil{return r,errors.New("Docker Desktop with Linux containers is required for this developer preview; no host compiler fallback")}
+ temp,e:=os.MkdirTemp("","geodex-source-");if e!=nil{return r,e};defer os.RemoveAll(temp)
+ archive:=filepath.Join(temp,"source.zip");f,e:=os.OpenFile(archive,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600);if e!=nil{return r,e}
+ step("Downloading verified source")
+ e=fetch(s.Source,sourceLimit,f);ce:=f.Close();if e!=nil{return r,e};if ce!=nil{return r,ce}
+ return compileArchive(s,dir,archive)
+}
+func containerEngine()(string,error){
+ // Explicit choice permits testing either engine without silently changing trust boundaries.
+ name:=os.Getenv("GEODEX_CONTAINER_ENGINE")
+ if name==""{name="docker";if _,e:=exec.LookPath(name);e!=nil{name="podman"}}
+ if name!="docker"&&name!="podman"{return "",errors.New("GEODEX_CONTAINER_ENGINE must be docker or podman")}
+ path,e:=exec.LookPath(name);if e!=nil{return "",errors.New("a local Docker or Podman Linux container engine is required; no host fallback")}
+ return path,nil
+}
+func compileArchive(s SourceRecord,dir,archive string)(Record,error){
+ r:=s.Record
+ docker,e:=containerEngine();if e!=nil{return r,e}
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Minute);defer cancel()
- osType,e:=dockerOutput(ctx,docker,"info","--format","{{.OSType}}");if e!=nil||osType!="linux"{return r,errors.New("start Docker Desktop in Linux container mode")}
- // Pull only the known official compiler tag, and execute its resolved immutable image ID.
+ format:="{{.OSType}}";if strings.Contains(strings.ToLower(filepath.Base(docker)),"podman"){format="{{.Host.OS}}"}
+ osType,e:=dockerOutput(ctx,docker,"info","--format",format);if e!=nil||osType!="linux"{return r,errors.New("start the local Linux container engine")}
+ // Resolve the official image to its immutable local ID; a cached image avoids repeated pulls.
  image,e:=dockerOutput(ctx,docker,"image","inspect","--format","{{.Id}}",compilerTag)
- if e!=nil||!imageRE.MatchString(image){
+ if e!=nil{
   if e=ask("Download the official Geode compiler container (first use may be large)?");e!=nil{return r,e}
   c:=exec.CommandContext(ctx,docker,"pull",compilerTag);c.Stdout=os.Stdout;c.Stderr=os.Stderr
   if e=c.Run();e!=nil{return r,e}
   image,e=dockerOutput(ctx,docker,"image","inspect","--format","{{.Id}}",compilerTag)
-  if e!=nil||!imageRE.MatchString(image){return r,errors.New("could not resolve compiler image")}
  }
+ if shaRE.MatchString(image){image="sha256:"+image}
+ if e!=nil||!imageRE.MatchString(image){return r,errors.New("could not resolve compiler image")}
  temp,e:=os.MkdirTemp("","geodex-build-");if e!=nil{return r,e};defer os.RemoveAll(temp)
- archive:=filepath.Join(temp,"source.zip");f,e:=os.OpenFile(archive,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600);if e!=nil{return r,e}
- step("Downloading verified source")
- e=fetch(s.Source,sourceLimit,f);ce:=f.Close();if e!=nil{return r,e};if ce!=nil{return r,ce}
  src:=filepath.Join(temp,"source");if e=os.Mkdir(src,0700);e!=nil{return r,e}
  if e=extractSource(archive,src,s);e!=nil{return r,e}
  good("Source checksum, paths and target verified")
  nonce:=make([]byte,12);if _,e=rand.Read(nonce);e!=nil{return r,e};name:="geodex-"+hex.EncodeToString(nonce)
  // No host mounts, network, credentials, Docker socket, or privileged mode.
- defer func(){cleanup,stop:=context.WithTimeout(context.Background(),30*time.Second);defer stop();_ = exec.CommandContext(cleanup,docker,"rm","-f",name).Run()}()
+ defer func(){cleanup,stop:=context.WithTimeout(context.Background(),30*time.Second);defer stop();_ = exec.CommandContext(cleanup,docker,"rm","-f","-v",name).Run()}()
  cid,e:=dockerOutput(ctx,docker,"create","--name",name,"--network","none","--cap-drop","ALL","--security-opt","no-new-privileges","--memory","3g","--cpus","2","--pids-limit","256","--workdir","/code",image,"build","win")
  if e!=nil||!shaRE.MatchString(cid){return r,errors.New("could not create isolated compiler container")}
  if _,e=dockerOutput(ctx,docker,"cp",src+string(os.PathSeparator)+".",name+":/code");e!=nil{return r,errors.New("could not transfer source to compiler")}
