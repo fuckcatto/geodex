@@ -16,7 +16,7 @@ from pathlib import Path
 MAX_BYTES = 512 * 1024
 MAX_EXPANDED = 16 * 1024 * 1024
 BUDGET = 700_000_000
-TTL_DAYS = 14
+TTL_DAYS = 1
 MAX_FILES = 256
 API = "https://api.cloudflare.com/client/v4"
 SKIP = {".git", ".github", ".cache", ".vs", ".vscode", "build", "build-win", "dist", "node_modules", "__pycache__", "cmake-build-debug", "cmake-build-release"}
@@ -91,7 +91,7 @@ def call(url,method="GET",body=None,content_type=None):
 
 def publish(root,days):
     raw,meta=package(root)
-    if not 1<=days<=TTL_DAYS: raise ValueError("retention must be 1–14 days")
+    if days!=1: raise ValueError("retention is 24 hours after last download")
     account=os.environ["GEODEX_CF_ACCOUNT"]
     database=os.environ["GEODEX_CF_DATABASE"]
     if not re.fullmatch(r"[a-f0-9]{32}",account) or not re.fullmatch(r"[a-f0-9-]{36}",database):

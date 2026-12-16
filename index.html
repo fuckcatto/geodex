@@ -63,7 +63,7 @@ form.addEventListener('submit',async e=>{
   if(preview!==null){
    if(preview.schema!==1||preview.id!==id||preview.status!=='source-reviewed'||preview.compiled!==false||typeof preview.name!=='string'||typeof preview.version!=='string'||!Number.isSafeInteger(preview.expiresAt)||preview.expiresAt*1000<=Date.now()||!Number.isInteger(preview.bytes)||preview.bytes<4||preview.bytes>524288||!/^[a-f0-9]{64}$/.test(preview.sha256)||preview.source!==cloud+'/source')throw Error('Invalid source record');
    const box=el('div','');box.className='result';
-   box.append(el('h3',preview.name+' · '+preview.version),el('p','Source preview · GD '+preview.gd+' · Geode '+preview.geode),el('p','Expires '+new Date(preview.expiresAt*1000).toLocaleDateString()+' · '+Math.ceil(preview.bytes/1024)+' KiB'),el('p','Compilation pending — not installable yet.'));
+   box.append(el('h3',preview.name+' · '+preview.version),el('p','Source preview · GD '+preview.gd+' · Geode '+preview.geode),el('p','Expires '+new Date(preview.expiresAt*1000).toLocaleString()+' · '+Math.max(0.1,Math.round(preview.bytes/1024*10)/10)+' KiB'),el('p','Auto-deletes after 24 hours without a source download.'),el('p','Compilation pending — not installable yet.'));
    result.replaceChildren(box);return;
   }
   const res=await fetch('https://raw.githubusercontent.com/fuckcatto/geodex/main/registry/projects/'+id+'.json',{cache:'no-store',signal:AbortSignal.timeout(5000)});
