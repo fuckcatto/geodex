@@ -39,6 +39,7 @@ func uninstallChecked(old *State,mods,dir,statePath string,checkGame func()error
  if e:=copyFile(target,removed,true);e!=nil{return e}
  if e:=verify(removed,old.Current);e!=nil{return e}
  if e:=assertOwned(old,mods,target);e!=nil{return e}
+ if e:=checkGame();e!=nil{return e}
  if e:=os.Remove(target);e!=nil{return e}
  if e:=os.Remove(statePath);e!=nil{
   if re:=copyFile(removed,target,true);re!=nil{return fmt.Errorf("state removal failed: %v; restore failed: %v; backup: %s",e,re,removed)}

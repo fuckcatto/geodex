@@ -47,6 +47,7 @@ func TestDashChaosOfflinePipeline(t *testing.T){
  engine,e:=containerEngine();if e!=nil{t.Fatal(e)}
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Minute);defer cancel()
  if _,e=preparedCompiler(ctx,engine,false);e!=nil{t.Fatal(e)}
+ if e=compilerStatus();e!=nil{t.Fatal(e)}
  dir:=t.TempDir()
  r,e:=buildSource(resolved,dir)
  if e!=nil{if log,err:=os.ReadFile(filepath.Join(dir,"build.log"));err==nil{t.Log(string(log))};t.Fatal(e)}
@@ -58,5 +59,8 @@ func TestDashChaosOfflinePipeline(t *testing.T){
  if e=deployChecked(r,mods,dir,state,nil,false,func()error{return nil});e!=nil{t.Fatal(e)}
  if e=verify(filepath.Join(mods,r.ModID+".geode"),r);e!=nil{t.Fatal(e)}
  installed,e:=loadState(state);if e!=nil||installed==nil||installed.Current.SHA!=r.SHA{t.Fatal("installation receipt missing",e)}
- t.Logf("Dash Chaos ID %s source SHA-256 %s package SHA-256 %s; mock install verified; runtime not tested",id,s.SHA,r.SHA)
+ if e=uninstallChecked(installed,mods,dir,state,func()error{return nil});e!=nil{t.Fatal(e)}
+ if _,e=os.Stat(filepath.Join(mods,r.ModID+".geode"));!os.IsNotExist(e){t.Fatal("mock removal left package",e)}
+ if _,e=os.Stat(state);!os.IsNotExist(e){t.Fatal("mock removal left receipt",e)}
+ t.Logf("Dash Chaos ID %s source SHA-256 %s package SHA-256 %s; mock install and removal verified; runtime not tested",id,s.SHA,r.SHA)
 }

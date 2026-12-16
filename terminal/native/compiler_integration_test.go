@@ -34,6 +34,7 @@ func TestOfflineCompilerIntegration(t *testing.T){
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Minute);defer cancel()
  start:=time.Now()
  if _,e=preparedCompiler(ctx,engine,false);e!=nil{t.Fatal(e)}
+ if e=compilerStatus();e!=nil{t.Fatal("prepared compiler readiness check failed",e)}
  t.Logf("BENCH prepared SDK: %s",time.Since(start))
  start=time.Now()
  r,e:=compileArchive(s,dir,path)
@@ -47,7 +48,10 @@ func TestOfflineCompilerIntegration(t *testing.T){
  if e=deployChecked(r,mods,dir,state,nil,false,func()error{return nil});e!=nil{t.Fatal(e)}
  if e=verify(filepath.Join(mods,r.ModID+".geode"),r);e!=nil{t.Fatal(e)}
  installed,e:=loadState(state);if e!=nil||installed==nil||installed.Current.SHA!=r.SHA{t.Fatal("installation receipt missing",e)}
- t.Log("Real offline package SHA-256:",r.SHA,"compiler image:",r.BuildImage,"mock installation verified")
+ if e=uninstallChecked(installed,mods,dir,state,func()error{return nil});e!=nil{t.Fatal(e)}
+ if _,e=os.Stat(filepath.Join(mods,r.ModID+".geode"));!os.IsNotExist(e){t.Fatal("mock uninstall left package",e)}
+ if _,e=os.Stat(state);!os.IsNotExist(e){t.Fatal("mock uninstall left state",e)}
+ t.Log("Real offline package SHA-256:",r.SHA,"compiler image:",r.BuildImage,"mock installation and removal verified")
 }
 
 func TestCloudflareIDIntegration(t *testing.T){
@@ -62,6 +66,7 @@ func TestCloudflareIDIntegration(t *testing.T){
  engine,e:=containerEngine();if e!=nil{t.Fatal(e)}
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Minute);defer cancel()
  if _,e=preparedCompiler(ctx,engine,false);e!=nil{t.Fatal(e)}
+ if e=compilerStatus();e!=nil{t.Fatal("prepared compiler readiness check failed",e)}
  start=time.Now()
  r,e:=buildSource(s,dir)
  if e!=nil{if log,err:=os.ReadFile(filepath.Join(dir,"build.log"));err==nil{t.Log(string(log))};t.Fatal(e)}
@@ -76,5 +81,7 @@ func TestCloudflareIDIntegration(t *testing.T){
  if e=verify(filepath.Join(mods,r.ModID+".geode"),r);e!=nil{t.Fatal(e)}
  installed,e:=loadState(state);if e!=nil||installed==nil||installed.Current.SHA!=r.SHA{t.Fatal("installation receipt missing",e)}
  t.Logf("BENCH mock install and verification: %s",time.Since(start))
- t.Log("Live ID-to-mock-install verified:",id,r.SHA)
+ if e=uninstallChecked(installed,mods,dir,state,func()error{return nil});e!=nil{t.Fatal(e)}
+ if _,e=os.Stat(filepath.Join(mods,r.ModID+".geode"));!os.IsNotExist(e){t.Fatal("mock uninstall left package",e)}
+ t.Log("Live ID-to-mock-install and removal verified:",id,r.SHA)
 }
