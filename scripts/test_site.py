@@ -15,6 +15,7 @@ class SiteTests(unittest.TestCase):
         text=Path('index.html').read_text()
         page=Page();page.feed(text)
         self.assertFalse(page.duplicates)
+        self.assertTrue({'setup-command','review-command','run-command'} <= page.ids)
         self.assertTrue({'site-styles','site-runtime','home','agent-url','agent-url-2','lookup','project-id','projects','open-ai'} <= page.ids)
         self.assertIn('[hidden]{display:none!important}',text)
         self.assertNotIn('class="hero-cat"',text)
@@ -22,6 +23,11 @@ class SiteTests(unittest.TestCase):
         self.assertNotIn('href="assets/site.css"',text)
         self.assertNotIn('src="assets/site.js"',text)
         self.assertIn('data:image/svg+xml,',text)
+    def test_ai_reference(self):
+        text=Path('ai/reference/index.html').read_text()
+        self.assertIn('Agent protocol',text)
+        self.assertIn('Registry contract',text)
+        self.assertNotIn('<script',text)
     def test_agent_pages(self):
         for path in ('ai/index.html','ai/claude/index.html','ai/chatgpt/index.html','ai/deepseek/index.html'):
             text=Path(path).read_text()

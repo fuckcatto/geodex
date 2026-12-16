@@ -28,6 +28,11 @@ with sync_playwright() as p:
         assert '16–20' in page.locator('#lookup-result').inner_text()
         page.locator('[data-tab="terminal"]').click()
         assert page.locator('#terminal').is_visible()
+        assert page.locator('#terminal .terminal-line').count() == 3
+        page.locator('[data-tab="docs"]').click()
+        assert page.locator('#docs').is_visible()
+        assert page.locator('#docs .human-commands > div').count() == 7
+        assert page.locator('#docs a[href*="knowledge/"]').count() == 0
         assert not page.locator('#home').is_visible()
         page.locator('[data-tab="home"]').click()
         page.locator('[data-ai="universal"]').click()

@@ -1,0 +1,134 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Geodex — AI technical reference</title><link rel="stylesheet" href="../../assets/guide.css"><link rel="icon" href="../../assets/devcat-v3.svg"><style>pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 ui-monospace,monospace;border-left:1px solid #333;padding-left:16px}section{margin-top:35px}</style></head><body><main><article><h1>Geodex AI technical reference</h1><p>For development agents. Read the full protocol and technical instructions below, then inspect version-specific official SDK headers. Use only authorized tools. This reference is a curated starting point, not an exhaustive API mirror. Verify current source links before building.</p><section><h2>Agent protocol</h2><p>Source: <a href="https://github.com/fuckcatto/geodex/blob/main/AGENTS.md">AGENTS.md</a></p><pre># Geodex agent protocol
+Independent toolkit, not the official Geode SDK. Your task is to turn a user's mod idea into a verified package, not merely source code.
+
+## Begin
+1. Read https://fuckcatto.github.io/geodex/ai/ and the linked knowledge pages.
+2. Establish the user's target Geometry Dash version, Geode SDK version, OS/architecture and permitted source visibility. Public Geodex is not a place for private source, credentials, account tokens or personal data.
+3. If you lack authorized repository write or Actions access, report that precisely. A link grants no permissions. Never solicit a personal token in chat.
+4. Create a separate user-owned repo or a project directory under projects/&lt;id&gt; only with permission. Allocate a unique decimal string ID using cryptographic randomness (16–20 digits), check registry/projects/&lt;id&gt;.json and projects/&lt;id&gt; for collisions. Never convert it to a JS number.
+5. Follow the build, release and delivery gates below. Keep working through build errors when authorized; don't claim to have run tools you cannot access.
+
+## Read
+- [Engine capability map](knowledge/capabilities.md)
+- [Native API and hooks](knowledge/native.md)
+- [Branding and assets](knowledge/branding.md)
+- [Build and delivery](knowledge/build.md)
+- [GitHub Actions workflow](knowledge/ci.md)
+- [Quality and security](knowledge/quality.md)
+- [Registry contract](registry/README.md)
+- [Terminal commands](terminal/README.md)
+- [Official docs](https://docs.geode-sdk.org/)
+- [Official bindings](https://github.com/geode-sdk/bindings)
+- [Official example](https://github.com/geode-sdk/example-mod)
+
+## Delivery gate
+Require successful compilation of the exact commit, a real .geode artifact, package metadata verification, a release asset and matching SHA-256 and registry record. A compiled build is not runtime-tested. State the runtime test status separately. Only after the registry points at a verified build, give the user exactly:
+`geodex install &lt;project-id&gt;`
+For existing projects use `geodex update &lt;project-id&gt;`. If CLI isn't installed, point to terminal/README.md and the official project landing page. No fake IDs or example commands represented as live installs. Never instruct users to disable antivirus, bypass execution policy or load unreviewed binaries. Keep mods fair: don't award legitimate completion for modified attempts.
+</pre></section>
+<section><h2>capabilities</h2><p>Source: <a href="https://github.com/fuckcatto/geodex/blob/main/knowledge/capabilities.md">knowledge/capabilities.md</a></p><pre># Capability map
+Use this as a design discovery checklist, not a promise that every feature exists as a stable API.
+
+| Domain | Possibilities | Inspect first |
+|---|---|---|
+| Gameplay | size, gravity, modes, input, speed, collision, practice checkpoints, platformer controls | PlayerObject, GJBaseGameLayer, PlayLayer |
+| Levels | objects, portals, trigger state, moving groups, camera, editor tools, level metadata | GameObject, EffectGameObject, LevelEditorLayer, EditorUI |
+| Interface | menus, popups, custom HUDs, layouts, scroll views, settings, keybinds | MenuLayer, PauseLayer, UILayer, Geode UI utilities, node IDs |
+| Graphics | sprites, animation, textures, shaders, particles, camera effects | Cocos2d, shader state, resource docs |
+| Audio | licensed sound cues, music-related UI, volume controls | FMOD bindings, game audio engine, resource support |
+| Persistence | mod settings, local saves, configuration migration | Geode settings and saved values |
+| Network | authorized HTTP APIs, asynchronous requests, offline fixtures | Geode web utils, platform terms, consent |
+| Accessibility | contrast, readable labels, reduced motion, configurable sounds and input | UI layouts, settings |
+| Utilities | logs, diagnostics, local sandbox, import/export of validated data | Geode logging, file APIs |
+
+Classic and platformer modes differ; dual mode has two players. Death, level exit, pause, portals and checkpoints affect state. Use separate state machines and adapters. No fixed memory offsets or guessed fields. Don't manipulate online scores or claim a modified run as legitimate. No account-token harvesting, invasive telemetry, or unauthorized network access.
+
+Official references: https://docs.geode-sdk.org/ and https://github.com/geode-sdk/bindings .
+</pre></section>
+<section><h2>native</h2><p>Source: <a href="https://github.com/fuckcatto/geodex/blob/main/knowledge/native.md">knowledge/native.md</a></p><pre># Native implementation
+Pin exact SDK and game version in mod.json and inspect the generated headers for that pair. The bindings repository uses game-specific directories, e.g. bindings/2.2091. Generated headers are the definitive compile-time contract. Avoid examples from older versions without checking signatures.
+
+## Hooks
+Include &lt;Geode/Geode.hpp&gt; and the relevant &lt;Geode/modify/Class.hpp&gt;. Use $modify with an exact signature. Call the original method once unless intentional documented replacement. Preserve return values and lifecycle. Never guess fields; search generated headers or .bro bindings first. Use per-instance Fields instead of unmanaged global pointers. Keep UI work on the game thread; asynchronous networking must not block it. Clean up callbacks and nodes when a scene exits. Use stable node IDs where available rather than child indexes.
+
+## UI
+Use readable scalable text, anchored layout and predictable focus. Native popups or custom Cocos layers are possible; test scaling, touch/controller where supported and multiple aspect ratios. Set unique node IDs. Design accessible color contrast and reduced-motion options. Don't cover critical game controls.
+
+## Gameplay
+Record only state you own; distinguish native level changes from overrides. Restore or discard effects on death/reset/exit as appropriate. Check compatibility per game mode and game version. Do not alter legitimate progress, leaderboards or achievements for modified runs. Test clean runs before and after mod activation.
+
+## Version checks
+For GD 2.2091/Geode 6.0.0 the previous Dash Chaos build log confirmed PlayLayer::init(GJGameLevel*, bool), not a three-argument signature. Do not generalize this to future versions. A missing PlayerObject member is a signal to inspect bindings, not to invent an alternative.
+
+Official references:
+- https://github.com/geode-sdk/example-mod
+- https://github.com/geode-sdk/docs/blob/main/tutorials/modify.md
+- https://github.com/geode-sdk/docs/blob/main/mods/guidelines-tips.md
+- https://github.com/geode-sdk/bindings
+</pre></section>
+<section><h2>branding</h2><p>Source: <a href="https://github.com/fuckcatto/geodex/blob/main/knowledge/branding.md">knowledge/branding.md</a></p><pre># Brand and package
+Every project should have an original name, short description, unique stable developer.mod identifier, version, supported platforms, and a recognizable original icon. Avoid copying official brands or copyrighted assets without permission. Don't confuse project ID with Geode mod ID.
+
+Standard source tree:
+- mod.json: metadata, SDK/game versions, settings, resources, dependencies.
+- CMakeLists.txt: SDK-backed build configuration.
+- src/: C++ code.
+- logo.png: real PNG mod icon, root level.
+- about.md: user-facing features, controls and limitations.
+- resources/: licensed images, fonts or sounds when needed.
+- tests/: standalone logic tests where feasible.
+
+Design icons as original art (recommend square 256×256 PNG with transparency, readable at 32 px; verify actual package requirements in official docs). An agent with image tools can create one or render original SVG to PNG using available tooling. Verify PNG signature and dimensions. Do not rename SVG to PNG. Include required resources in mod.json according to the pinned SDK schema. Never invent metadata keys.
+
+Sources:
+- https://github.com/geode-sdk/docs/blob/main/getting-started/create-mod.md
+- https://github.com/geode-sdk/docs/blob/main/mods/configuring.md
+- https://github.com/geode-sdk/docs/blob/main/mods/resources.md
+</pre></section>
+<section><h2>build</h2><p>Source: <a href="https://github.com/fuckcatto/geodex/blob/main/knowledge/build.md">knowledge/build.md</a></p><pre># Build, verify and deliver
+Geodex is Windows-first in this initial version. Other targets require a separate verified compiler configuration. Prefer official Geode tooling and a pinned SDK. The Docker image ghcr.io/geode-sdk/geode:windows-6.0.0 previously compiled a GD 2.2091 project; this is a known starting point, not a universal SDK selection.
+
+1. Run standalone tests and inspect mod.json and resources. Ensure version and ID are correct. Review dependencies and code. Keep credentials and private source out of public builds.
+2. Commit authorized source to projects/&lt;decimal-id&gt;/ or a separate repository. Use the provided Actions workflow if available; otherwise follow https://github.com/geode-sdk/build-geode-mod and official CI documentation. Build on push or manually with a validated project ID.
+3. Read build logs for exact compiler diagnostics. Fix signatures from generated headers, then rebuild. Do not change SDK versions blindly. Report actual failures. Never say a build is complete when only CMake configured.
+4. Verify artifact is a nonempty ZIP-format .geode containing mod.json and the expected Windows DLL. Verify matching mod ID/version/SDK/GD. Compute SHA-256.
+5. Publish only after authorized review, as a GitHub Release asset named &lt;mod-id&gt;.geode; use tag project-&lt;id&gt;-v&lt;version-without-v&gt;. Register the exact release asset URL, SHA-256, commit, platform, and metadata in registry/projects/&lt;id&gt;.json. The registry may only contain real successful builds. Runtime-test status remains separate. Record log URL from the actual Actions run.
+6. Return the install command only after the registry record is available on main. No automatic promotion from untrusted PRs, no third-party binaries without review, no secrets in public CI. Public GitHub Actions usage is subject to GitHub's terms and runner limits.
+
+Examples and references:
+- https://github.com/geode-sdk/build-geode-mod
+- https://github.com/geode-sdk/docs/blob/main/getting-started/create-mod.md
+- https://docs.github.com/actions
+</pre></section>
+<section><h2>ci</h2><p>Source: <a href="https://github.com/fuckcatto/geodex/blob/main/knowledge/ci.md">knowledge/ci.md</a></p><pre># GitHub Actions build workflow
+The Build Geodex project workflow accepts a project ID through workflow_dispatch. Agents with repository write access but without dispatch support can commit build-request.json containing {&quot;id&quot;:&quot;&lt;decimal-string-id&gt;&quot;} on main, changing the file each time a new build is requested (an optional request nonce is allowed). Only build authorized public source. Do not submit unrelated workloads or circumvent GitHub limits.
+
+The Windows container supports Geode 6.0.0 / GD 2.2091. Verify the version pair before generating code. The job has read-only contents permission and no persistent checkout credentials. It produces an artifact with a .geode file and registry-candidate.json. These are not published automatically; a maintainer reviews the exact source and build result, publishes the release asset, then commits the matching registry candidate. Do not execute the compiled package in CI. Test on the supported game separately.
+
+Release tag: project-&lt;id&gt;-v&lt;version-without-v&gt;. Asset: &lt;mod-id&gt;.geode. Only register the candidate after checking that the release asset exists and matches its SHA-256. GitHub's artifact expiry is not a permanent download URL. The release asset is the permanent install source. Keep previous versions for rollback. If the agent cannot publish a release, tell the user which permission or step is missing. Never advertise an install ID before registration.
+
+The check workflow runs Python package-validation tests, JS syntax check, and PowerShell syntax and help/list smoke checks. Passing checks do not establish real game compatibility.
+</pre></section>
+<section><h2>quality</h2><p>Source: <a href="https://github.com/fuckcatto/geodex/blob/main/knowledge/quality.md">knowledge/quality.md</a></p><pre># Release checklist
+- [ ] Requirements and platform/version pinned.
+- [ ] Source review, dependency review, asset license review.
+- [ ] No secrets, hidden data collection, insecure endpoints or untrusted executable downloads.
+- [ ] Exact hook signatures from target bindings.
+- [ ] Test lifecycle: launch, pause, resume, reset, exit, reload, repeated interactions and conflicts.
+- [ ] Test classic/platformer/dual only where supported; disable unsupported features explicitly.
+- [ ] Validate malformed data, timeouts, repeated events, bounded queues.
+- [ ] Accessibility, performance, memory cleanup, no main-thread blocking.
+- [ ] Standalone tests and successful compile.
+- [ ] Inspect package, hash, verify metadata.
+- [ ] Runtime smoke test on actual supported game or clearly mark not tested.
+- [ ] Explicit user approval before distributing proprietary source or installing native code.
+
+A hash establishes integrity relative to a trusted registry, not safety. A successful build does not guarantee compatibility, security or absence of crashes. Use a separate test installation and keep backups. Never advise disabling security controls.
+</pre></section>
+<section><h2>Registry contract</h2><p>Source: <a href="https://github.com/fuckcatto/geodex/blob/main/registry/README.md">registry/README.md</a></p><pre># Registry v1
+One record per project at registry/projects/&lt;id&gt;.json on main. IDs are decimal strings of 16–20 digits, first digit nonzero. Never use numeric IDs. A missing record means not published, not a temporary or guessed download.
+
+Record fields: schema (1), id (string), name, modId (Geode ID), version (v-prefixed or plain semver), gd (exact game version), geode (exact SDK target), platform (&quot;win&quot;), asset (GitHub Releases URL under this repository), sha256 (64 lowercase hexadecimal), commit (40 hex), logs (actual GitHub Actions run URL), runtimeTested (boolean). The file must describe a successful, reviewed build. GitHub release tag is project-&lt;id&gt;-v&lt;version without v&gt;. Asset is &lt;modId&gt;.geode. Updates replace the record only after a new successful release. Keep previous release assets for rollback/audit. The CLI retains a local backup for rollback.
+
+No central server; maintainers review commits. Public repo means public packages and metadata. Do not register private or confidential mods here. See schema.json. No sample IDs are published as real projects.
+</pre></section></article><footer><a href="../">Agent entry point</a></footer></main></body></html>
