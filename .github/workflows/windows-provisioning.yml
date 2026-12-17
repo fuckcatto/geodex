@@ -1,0 +1,63 @@
+name: Geodex Windows compiler provisioning
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-provisioning.yml'
+permissions:
+  contents: read
+jobs:
+  provision:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      GEODEX_CONTAINER_ENGINE: podman
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: terminal/native
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Build exact native candidate
+        run: |
+          go test ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Native tests failed' }
+          go build -trimpath -o geodex-provision-test.exe .
+          if ($LASTEXITCODE -ne 0) { throw 'Native build failed' }
+      - name: Check real Windows prerequisites without modifying system features
+        run: |
+          if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { throw 'Runner lacks WSL; real provisioning cannot be verified' }
+          & wsl.exe --status
+          if ($LASTEXITCODE -ne 0) { throw 'Runner WSL is not ready; no Windows features will be enabled automatically' }
+          if (-not (Get-Command podman -ErrorAction SilentlyContinue) -and -not (Get-Command winget -ErrorAction SilentlyContinue)) {
+            throw 'Runner has neither Podman nor WinGet; real provisioning cannot be verified'
+          }
+          if (Get-Command podman -ErrorAction SilentlyContinue) {
+            & podman --version
+            if ($LASTEXITCODE -ne 0) { throw 'Installed Podman is unusable' }
+            $machines = & podman machine list --format '{{.Name}}'
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect existing Podman machines' }
+            if ($machines -contains 'geodex-builder') { throw 'Expected a clean runner without an existing Geodex compiler machine' }
+          }
+      - name: Provision dedicated compiler using actual CLI
+        run: |
+          # CI-only affirmative input for known first-party setup operations on
+          # this disposable runner. Normal user-facing CLI still requires consent.
+          @('y','y','y','y','y','y') | & .\geodex-provision-test.exe compiler setup
+          if ($LASTEXITCODE -ne 0) { throw 'Actual Windows setup did not complete; inspect the preceding error' }
+          & .\geodex-provision-test.exe compiler status
+          if ($LASTEXITCODE -ne 0) { throw 'Provisioned compiler failed readiness check' }
+      - name: Verify rootless compiler and compile a real first-party mod
+        run: |
+          $machine = & podman machine inspect --format '{{.State}} {{.Rootful}}' geodex-builder
+          if ($LASTEXITCODE -ne 0 -or "$machine".Trim().ToLowerInvariant() -ne 'running false') { throw 'Expected a running rootless compiler machine' }
+          'y' | & .\geodex-provision-test.exe compiler self-test
+          if ($LASTEXITCODE -ne 0) { throw 'Windows compiler self-test failed' }
+          Write-Host 'REAL WINDOWS PROVISIONING AND FIRST-PARTY COMPILE VERIFIED'
