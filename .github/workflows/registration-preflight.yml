@@ -1,0 +1,18 @@
+name: Geodex registration and runtime preflight
+on:
+  push:
+    branches: ['validation/registration-preflight']
+    paths: ['scripts/registration_preflight.py', '.github/workflows/registration-preflight.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify source plan and first-party runtime fixture
+        run: python scripts/registration_preflight.py
