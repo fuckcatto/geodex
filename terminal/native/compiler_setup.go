@@ -2,6 +2,7 @@ package main
 
 import (
  "context"
+ "encoding/json"
  "errors"
  "fmt"
  "os"
@@ -66,6 +67,7 @@ func compilerSetup(args []string)error{
   path,e=lookupCompiler("podman");if e!=nil{return errors.New("installation completed but the Podman executable is not in PATH or an official default installation directory; reopen the terminal and run geodex compiler setup again")}
   good("Podman executable located after installation")
  }
+ previousDefault,e:=defaultPodmanConnection(ctx,path);if e!=nil{return e}
  state,e:=machineState(ctx,path)
  if e!=nil{
   // Inspect can fail for reasons other than absence. Confirm the exact name is not present.
@@ -76,9 +78,10 @@ func compilerSetup(args []string)error{
   if e=podmanMachineRun(ctx,path,managedInitArgs()...);e!=nil{return fmt.Errorf("dedicated WSL compiler initialization failed: %w; run geodex compiler status",e)}
  }else if state=="stopped"{
   if e=ask("Start the Geodex compiler machine?");e!=nil{return e}
-  if e=podmanMachineRun(ctx,path,"start","--update-connection=false",managedMachine);e!=nil{return e}
+  if e=podmanMachineRun(ctx,path,"start",managedMachine);e!=nil{return e}
  }else if state!="running"&&state!="starting"{return errors.New("Geodex compiler machine is not ready")}
  if e=awaitManagedMachine(ctx,path);e!=nil{return e}
+ if e=checkDefaultPodmanConnection(ctx,path,previousDefault);e!=nil{return e}
  cli:=containerCLI{path:path,prefix:[]string{"--connection",managedMachine},podman:true}
  if osType,e:=dockerOutput(ctx,cli,"info","--format","{{.Host.OS}}");e!=nil||osType!="linux"{return errors.New("could not reach compiler machine")}
  return prepareSelectedCompiler(ctx,cli)
@@ -112,5 +115,25 @@ func windowsWSLPreflight(ctx context.Context)error{
 // The Windows setup explicitly selects WSL, matching its prerequisite check.
 // The provider choice applies only to newly created Geodex machines.
 func managedInitArgs()[]string{
- return []string{"init","--rootful=false","--now","--update-connection=false",managedMachine}
+ return []string{"init","--rootful=false","--now",managedMachine}
+}
+
+// Podman 5.x creates a default only for the first connection. Existing
+// defaults must remain unchanged; Geodex always uses its named rootless
+// connection. Inspect before and after without editing global configuration.
+func defaultPodmanConnection(ctx context.Context,path string)(string,error){
+ b,e:=managedPodmanCommand(ctx,path,"system","connection","list","--format","json").Output();if e!=nil{return "",fmt.Errorf("cannot inspect Podman connections: %w",e)}
+ return parseDefaultPodmanConnection(b)
+}
+func parseDefaultPodmanConnection(b []byte)(string,error){
+ var rows []struct{Name string;Default bool}
+ if e:=json.Unmarshal(b,&rows);e!=nil{return "",e}
+ result:=""
+ for _,row:=range rows{if row.Default{if row.Name==""||result!=""{return "",errors.New("ambiguous Podman default connection")};result=row.Name}}
+ return result,nil
+}
+func checkDefaultPodmanConnection(ctx context.Context,path,previous string)error{
+ current,e:=defaultPodmanConnection(ctx,path);if e!=nil{return e}
+ if previous!=""&&current!=previous{return errors.New("Podman default connection changed unexpectedly; inspect connection settings before continuing")}
+ return nil
 }

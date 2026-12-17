@@ -20,7 +20,7 @@ func TestCompilerEngineSelection(t *testing.T) {
 }
 
 func TestManagedInitArguments(t *testing.T){
- want:=[]string{"init","--rootful=false","--now","--update-connection=false","geodex-builder"}
+ want:=[]string{"init","--rootful=false","--now","geodex-builder"}
  if got:=managedInitArgs();!reflect.DeepEqual(got,want){t.Fatalf("unexpected provisioning arguments %v",got)}
 }
 
@@ -43,4 +43,11 @@ func TestManagedProviderEnv(t *testing.T){
  want:=[]string{"PATH=test","OTHER=value","CONTAINERS_MACHINE_PROVIDER=wsl"}
  if got:=managedProviderEnv(original);!reflect.DeepEqual(got,want){t.Fatal("wrong child environment",got)}
  if original[1]!="containers_machine_provider=hyperv"{t.Fatal("caller environment modified")}
+}
+
+func TestDefaultPodmanConnection(t *testing.T){
+ for _,c:=range []struct{raw,want string;bad bool}{
+  {"[]","",false},{"null","",false},{`[{"Name":"existing","Default":true},{"Name":"geodex-builder","Default":false}]`,"existing",false},
+  {`[{"Name":"one","Default":true},{"Name":"two","Default":true}]`,"",true},{"not json","",true},
+ }{got,e:=parseDefaultPodmanConnection([]byte(c.raw));if got!=c.want||(e!=nil)!=c.bad{t.Fatal(c,got,e)}}
 }

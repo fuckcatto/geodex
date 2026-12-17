@@ -79,7 +79,7 @@ jobs:
         run: go test -v -run '^Test(OfflineCompilerIntegration|CompilerSelfTestIntegration)$' -count=1 -timeout=25m .
   windows-provision:
     uses: ./.github/workflows/windows-provisioning.yml
-    # Windows provider compatibility is tested on the same commit as release.
+    # Provider and connection compatibility are tested on the same release commit.
   publish:
     needs: [build, offline, windows-provision]
     if: github.ref == 'refs/heads/main'
