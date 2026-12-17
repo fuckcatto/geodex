@@ -44,3 +44,5 @@ New dedicated Windows Podman machines explicitly use the WSL provider, matching 
 
 ### First-run candidate
 `geodex review <id> <new-directory>` downloads and verifies the exact reviewed archive before extracting into a new directory for manual source inspection. It does not build or launch anything. First-time source builds offer guided compiler setup after validation and explicit approval, then recheck readiness. Cached builds do not require setup. `geodex compiler self-test` compiles a fixed first-party package in a disposable directory and validates it without touching the installed game. These features require a subsequent tested release.
+
+The Windows provisioning test installed official Podman successfully but exposed an inherited PATH issue. The next candidate checks the documented system and per-user Podman installation directories if executable lookup fails, without rewriting PATH or registry settings. This is used consistently by setup, status and compilation; fresh-machine provisioning still requires the follow-up real test.

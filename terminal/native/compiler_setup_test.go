@@ -1,6 +1,6 @@
 package main
 
-import ("testing";"reflect")
+import ("testing";"reflect";"os";"path/filepath")
 
 func TestCompilerEngineSelection(t *testing.T) {
  cases:=[]struct{requested string;managed,docker bool;want string;bad bool}{
@@ -22,4 +22,18 @@ func TestCompilerEngineSelection(t *testing.T) {
 func TestManagedInitArguments(t *testing.T){
  want:=[]string{"init","--provider","wsl","--rootful=false","--now","--update-connection=false","geodex-builder"}
  if got:=managedInitArgs();!reflect.DeepEqual(got,want){t.Fatalf("unexpected provisioning arguments %v",got)}
+}
+
+func TestInstalledPodmanLookup(t *testing.T){
+ root:=t.TempDir();system:=filepath.Join(root,"Program Files");local:=filepath.Join(root,"Local")
+ if got:=findInstalledPodman(system,local);got!=""{t.Fatal("unexpected file",got)}
+ user:=filepath.Join(local,"Programs","Podman","podman.exe")
+ if e:=os.MkdirAll(filepath.Dir(user),0700);e!=nil{t.Fatal(e)}
+ if e:=os.WriteFile(user,[]byte("fixture"),0600);e!=nil{t.Fatal(e)}
+ if got:=findInstalledPodman(system,local);got!=user{t.Fatal("user install not found",got)}
+ machine:=filepath.Join(system,"Podman","podman.exe")
+ if e:=os.MkdirAll(filepath.Dir(machine),0700);e!=nil{t.Fatal(e)}
+ if e:=os.WriteFile(machine,[]byte("fixture"),0600);e!=nil{t.Fatal(e)}
+ if got:=findInstalledPodman(system,local);got!=machine{t.Fatal("machine install not preferred",got)}
+ if got:=findInstalledPodman("relative","");got!=""{t.Fatal("relative path accepted")}
 }

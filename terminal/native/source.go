@@ -111,7 +111,7 @@ func preferredEngine()(string,error){
 func containerEngine()(containerCLI,error){
  var c containerCLI
  name,e:=preferredEngine();if e!=nil{return c,e}
- path,e:=exec.LookPath(name);if e!=nil{return c,errors.New("local compiler missing; run geodex compiler setup on Windows")}
+ path,e:=lookupCompiler(name);if e!=nil{return c,errors.New("local compiler missing; run geodex compiler setup on Windows")}
  c.path=path;c.podman=name=="podman"
  if c.podman&&runtime.GOOS=="windows"{
   ctx,cancel:=context.WithTimeout(context.Background(),2*time.Minute);defer cancel()

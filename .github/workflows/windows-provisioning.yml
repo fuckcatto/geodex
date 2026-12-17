@@ -56,7 +56,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Provisioned compiler failed readiness check' }
       - name: Verify rootless compiler and compile a real first-party mod
         run: |
-          $machine = & podman machine inspect --format '{{.State}} {{.Rootful}}' geodex-builder
+          # The installer may have changed persistent PATH without updating this shell.
+          $podman = Get-Command podman -ErrorAction SilentlyContinue
+          if ($podman) { $podmanPath = $podman.Source } else {
+            $podmanPath = @(
+              (Join-Path $env:ProgramFiles 'Podman/podman.exe'),
+              (Join-Path $env:ProgramFiles 'RedHat/Podman/podman.exe'),
+              (Join-Path $env:LOCALAPPDATA 'Programs/Podman/podman.exe')
+            ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          }
+          if (-not $podmanPath) { throw 'Installed Podman executable unavailable' }
+          $machine = & $podmanPath machine inspect --format '{{.State}} {{.Rootful}}' geodex-builder
           if ($LASTEXITCODE -ne 0 -or "$machine".Trim().ToLowerInvariant() -ne 'running false') { throw 'Expected a running rootless compiler machine' }
           'y' | & .\geodex-provision-test.exe compiler self-test
           if ($LASTEXITCODE -ne 0) { throw 'Windows compiler self-test failed' }

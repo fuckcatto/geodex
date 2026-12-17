@@ -18,7 +18,7 @@ func machineState(ctx context.Context,path string)(string,error){
  return strings.ToLower(parts[0]),nil
 }
 func managedMachineExists()bool{
- path,e:=exec.LookPath("podman");if e!=nil{return false};ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();_,e=machineState(ctx,path);return e==nil
+ path,e:=lookupCompiler("podman");if e!=nil{return false};ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();_,e=machineState(ctx,path);return e==nil
 }
 func podmanMachineRun(ctx context.Context,path string,args ...string)error{
  c:=exec.CommandContext(ctx,path,append([]string{"machine"},args...)...);c.Stdout=os.Stdout;c.Stderr=os.Stderr;return c.Run()
@@ -44,7 +44,7 @@ func compilerSetup(args []string)error{
   step("Reusing the existing Docker Linux engine; no additional VM or package manager installation")
   return prepareSelectedCompiler(ctx,cli)
  }
- path,e:=exec.LookPath("podman")
+ path,e:=lookupCompiler("podman")
  if e!=nil{
   winget,e:=exec.LookPath("winget");if e!=nil{return errors.New("WinGet is unavailable; install official Podman CLI first")}
   step("One-time compiler setup: Podman CLI, a rootless Linux VM, and official Geode compiler image. May require WSL2, disk space, administrator approval or a restart.")
@@ -52,7 +52,8 @@ func compilerSetup(args []string)error{
   if e=ask("Install Podman CLI through WinGet?");e!=nil{return e}
   c:=exec.CommandContext(ctx,winget,"install","--id","RedHat.Podman","--exact","--source","winget");c.Stdout=os.Stdout;c.Stderr=os.Stderr;c.Stdin=os.Stdin
   if e=c.Run();e!=nil{return fmt.Errorf("Podman installation failed: %w",e)}
-  path,e=exec.LookPath("podman");if e!=nil{return errors.New("installation completed; reopen the terminal and run geodex compiler setup again")}
+  path,e=lookupCompiler("podman");if e!=nil{return errors.New("installation completed but the Podman executable is not in PATH or an official default installation directory; reopen the terminal and run geodex compiler setup again")}
+  good("Podman executable located after installation")
  }
  state,e:=machineState(ctx,path)
  if e!=nil{

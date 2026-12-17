@@ -4,7 +4,6 @@ import (
  "context"
  "errors"
  "fmt"
- "os/exec"
  "runtime"
  "time"
 )
@@ -16,7 +15,7 @@ func compilerStatus()error{
  selected,e:=preferredEngine();if e!=nil{return e}
  step("Selected engine: "+selected)
  if selected=="podman"&&runtime.GOOS=="windows"{if e=windowsWSLPreflight(ctx);e!=nil{return e}}
- path,e:=exec.LookPath(selected);if e!=nil{return fmt.Errorf("%s is not installed; run geodex compiler setup on Windows",selected)}
+ path,e:=lookupCompiler(selected);if e!=nil{return fmt.Errorf("%s is not installed; run geodex compiler setup on Windows",selected)}
  cli:=containerCLI{path:path,podman:selected=="podman"}
  if cli.podman&&runtime.GOOS=="windows"{
   state,e:=machineState(ctx,path);if e!=nil{return fmt.Errorf("managed rootless machine unavailable: %w; run geodex compiler setup",e)}
