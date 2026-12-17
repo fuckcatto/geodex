@@ -83,9 +83,12 @@ func buildSource(s SourceRecord,dir string)(Record,error){
  r:=s.Record
  if cached,ok:=readBuildCache(s,dir);ok{good("Reusing verified local build");return cached,nil}
  temp,e:=os.MkdirTemp("","geodex-source-");if e!=nil{return r,e};defer os.RemoveAll(temp)
- archive:=filepath.Join(temp,"source.zip");f,e:=os.OpenFile(archive,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600);if e!=nil{return r,e}
- step("Downloading verified source")
- e=fetch(s.Source,sourceLimit,f);ce:=f.Close();if e!=nil{return r,e};if ce!=nil{return r,ce}
+ archive:=filepath.Join(temp,"source.zip")
+ if e=downloadSourceArchive(s,archive);e!=nil{return r,e}
+ // Validate the actual downloaded archive before offering any compiler setup.
+ extracted:=filepath.Join(temp,"checked");if e=os.Mkdir(extracted,0700);e!=nil{return r,e}
+ if e=extractSource(archive,extracted,s);e!=nil{return r,e}
+ if runtime.GOOS=="windows"{if e=ensureCompilerReady();e!=nil{return r,e}}
  return compileArchive(s,dir,archive)
 }
 type containerCLI struct{path string; prefix []string; podman bool}

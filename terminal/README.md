@@ -41,3 +41,6 @@ The release gate compiles two distinct first-party versions in the pinned offlin
 
 ### Next provisioning candidate
 New dedicated Windows Podman machines explicitly use the WSL provider, matching the existing read-only WSL prerequisite check. Existing machines and default connections are not changed. VM initialization errors include the failed phase and status command. This uses Podman's documented machine init provider option; a real clean Windows setup remains unverified.
+
+### First-run candidate
+`geodex review <id> <new-directory>` downloads and verifies the exact reviewed archive before extracting into a new directory for manual source inspection. It does not build or launch anything. First-time source builds offer guided compiler setup after validation and explicit approval, then recheck readiness. Cached builds do not require setup. `geodex compiler self-test` compiles a fixed first-party package in a disposable directory and validates it without touching the installed game. These features require a subsequent tested release.

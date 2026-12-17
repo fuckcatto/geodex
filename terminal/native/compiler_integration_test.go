@@ -83,6 +83,18 @@ func compileFixture(t *testing.T,s SourceRecord,dir,path string)Record{
  return r
 }
 
+func TestCompilerSelfTestIntegration(t *testing.T){
+ if os.Getenv("GEODEX_TEST_COMPILER")!="1"{t.Skip("requires prepared compiler")}
+ dir:=t.TempDir()
+ s,path,e:=selfTestArchive(dir);if e!=nil{t.Fatal(e)}
+ engine,e:=containerEngine();if e!=nil{t.Fatal(e)}
+ ctx,cancel:=context.WithTimeout(context.Background(),20*time.Minute);defer cancel()
+ if _,e=preparedCompiler(ctx,engine,false);e!=nil{t.Fatal(e)}
+ r:=compileFixture(t,s,dir,path)
+ if r.RuntimeTested||r.Origin!="local"{t.Fatal("incorrect self-test evidence")}
+ t.Log("COMPILER SELF-TEST PACKAGE VERIFIED",r.SHA)
+}
+
 func TestCloudflareIDIntegration(t *testing.T){
  if os.Getenv("GEODEX_TEST_LIVE_FIXTURE")!="true"{t.Skip("one-time maintainer-seeded fixture")}
  const id="831850126053739888"

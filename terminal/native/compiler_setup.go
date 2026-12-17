@@ -23,6 +23,15 @@ func managedMachineExists()bool{
 func podmanMachineRun(ctx context.Context,path string,args ...string)error{
  c:=exec.CommandContext(ctx,path,append([]string{"machine"},args...)...);c.Stdout=os.Stdout;c.Stderr=os.Stderr;return c.Run()
 }
+func ensureCompilerReady()error{
+ return prepareIfNeeded(compilerStatus,func()error{return ask("Compiler is not ready. Start the guided setup now?")},func()error{return compilerSetup([]string{"setup"})})
+}
+func prepareIfNeeded(status,consent,setup func()error)error{
+ if e:=status();e==nil{return nil}else{step(e.Error())}
+ if e:=consent();e!=nil{return e}
+ if e:=setup();e!=nil{return e}
+ return status()
+}
 func compilerSetup(args []string)error{
  if len(args)!=1||args[0]!="setup"{return errors.New("usage: geodex compiler setup")}
  if runtime.GOOS!="windows"{return errors.New("managed compiler setup currently targets Windows")}
@@ -42,7 +51,7 @@ func compilerSetup(args []string)error{
   if e=windowsWSLPreflight(ctx);e!=nil{return e}
   if e=ask("Install Podman CLI through WinGet?");e!=nil{return e}
   c:=exec.CommandContext(ctx,winget,"install","--id","RedHat.Podman","--exact","--source","winget");c.Stdout=os.Stdout;c.Stderr=os.Stderr;c.Stdin=os.Stdin
-  if e=c.Run();e!=nil{return e}
+  if e=c.Run();e!=nil{return fmt.Errorf("Podman installation failed: %w",e)}
   path,e=exec.LookPath("podman");if e!=nil{return errors.New("installation completed; reopen the terminal and run geodex compiler setup again")}
  }
  state,e:=machineState(ctx,path)
