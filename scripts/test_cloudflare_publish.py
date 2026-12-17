@@ -110,3 +110,23 @@ class PublisherTests(unittest.TestCase):
                     publish(p,1,project_id,meta["sha256"])
                 self.assertEqual(reservation.call_count,1)
                 self.assertEqual(lookup.call_count,2)
+
+    def test_publication_returns_confirmed_identity(self):
+        from publish import publish
+        from unittest.mock import patch,MagicMock
+        import time
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);self.fixture(p);raw,meta=package(p)
+            project_id="731850126053739885"
+            receipt=dict(meta,id=project_id,compiled=False,expiresAt=int(time.time())+600)
+            response=MagicMock();response.status=201
+            response.read.return_value=json.dumps({"id":project_id,"sha256":meta["sha256"],"status":"source-reviewed"}).encode()
+            opener=MagicMock();opener.open.return_value.__enter__.return_value=response
+            env={"GEODEX_CF_ACCOUNT":"a"*32,"GEODEX_CF_DATABASE":"b"*36}
+            with patch.dict("os.environ",env),patch("publish.resolve_existing",side_effect=[None,receipt]) as lookup,patch("publish.call",return_value={"result":[{"success":True}]}) as reservation,patch("publish.urllib.request.build_opener",return_value=opener):
+                self.assertEqual(publish(p,1,project_id,meta["sha256"]),receipt)
+                self.assertEqual(reservation.call_count,1)
+                self.assertEqual(lookup.call_count,2)
+                request=opener.open.call_args.args[0]
+                self.assertEqual(request.data,raw)
+                self.assertEqual(request.method,"POST")
