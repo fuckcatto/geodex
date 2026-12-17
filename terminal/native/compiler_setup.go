@@ -12,8 +12,19 @@ import (
 )
 
 const managedMachine="geodex-builder"
+
+// Podman 5.x chooses the Windows machine provider via this documented
+// environment variable. Apply it only to Geodex-managed child commands.
+func managedProviderEnv(env []string)[]string{
+ out:=make([]string,0,len(env)+1)
+ for _,entry:=range env{if !strings.EqualFold(strings.SplitN(entry,"=",2)[0],"CONTAINERS_MACHINE_PROVIDER"){out=append(out,entry)}}
+ return append(out,"CONTAINERS_MACHINE_PROVIDER=wsl")
+}
+func managedPodmanCommand(ctx context.Context,path string,args ...string)*exec.Cmd{
+ c:=exec.CommandContext(ctx,path,args...);if runtime.GOOS=="windows"{c.Env=managedProviderEnv(c.Environ())};return c
+}
 func machineState(ctx context.Context,path string)(string,error){
- b,e:=exec.CommandContext(ctx,path,"machine","inspect","--format","{{.State}} {{.Rootful}}",managedMachine).Output();if e!=nil{return "",e}
+ b,e:=managedPodmanCommand(ctx,path,"machine","inspect","--format","{{.State}} {{.Rootful}}",managedMachine).Output();if e!=nil{return "",e}
  parts:=strings.Fields(string(b));if len(parts)!=2||parts[1]!="false"{return "",errors.New("managed compiler must be rootless")}
  return strings.ToLower(parts[0]),nil
 }
@@ -21,7 +32,7 @@ func managedMachineExists()bool{
  path,e:=lookupCompiler("podman");if e!=nil{return false};ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();_,e=machineState(ctx,path);return e==nil
 }
 func podmanMachineRun(ctx context.Context,path string,args ...string)error{
- c:=exec.CommandContext(ctx,path,append([]string{"machine"},args...)...);c.Stdout=os.Stdout;c.Stderr=os.Stderr;return c.Run()
+ c:=managedPodmanCommand(ctx,path,append([]string{"machine"},args...)...);c.Stdout=os.Stdout;c.Stderr=os.Stderr;return c.Run()
 }
 func ensureCompilerReady()error{
  return prepareIfNeeded(compilerStatus,func()error{return ask("Compiler is not ready. Start the guided setup now?")},func()error{return compilerSetup([]string{"setup"})})
@@ -58,7 +69,7 @@ func compilerSetup(args []string)error{
  state,e:=machineState(ctx,path)
  if e!=nil{
   // Inspect can fail for reasons other than absence. Confirm the exact name is not present.
-  b,listErr:=exec.CommandContext(ctx,path,"machine","list","--format","{{.Name}}").Output();if listErr!=nil{return listErr}
+  b,listErr:=managedPodmanCommand(ctx,path,"machine","list","--format","{{.Name}}").Output();if listErr!=nil{return listErr}
   for _,n:=range strings.Fields(string(b)){if n==managedMachine{return errors.New("existing Geodex machine could not be inspected; refusing to modify it")}}
   if e=windowsWSLPreflight(ctx);e!=nil{return e}
   if e=ask("Create and start a dedicated rootless Geodex Linux machine?");e!=nil{return e}
@@ -101,5 +112,5 @@ func windowsWSLPreflight(ctx context.Context)error{
 // The Windows setup explicitly selects WSL, matching its prerequisite check.
 // The provider choice applies only to newly created Geodex machines.
 func managedInitArgs()[]string{
- return []string{"init","--provider","wsl","--rootful=false","--now","--update-connection=false",managedMachine}
+ return []string{"init","--rootful=false","--now","--update-connection=false",managedMachine}
 }

@@ -93,7 +93,9 @@ func buildSource(s SourceRecord,dir string)(Record,error){
 }
 type containerCLI struct{path string; prefix []string; podman bool}
 func (c containerCLI) command(ctx context.Context,args ...string)*exec.Cmd {
- return exec.CommandContext(ctx,c.path,append(append([]string{},c.prefix...),args...)...)
+ argv:=append(append([]string{},c.prefix...),args...)
+ if c.podman&&runtime.GOOS=="windows"{return managedPodmanCommand(ctx,c.path,argv...)}
+ return exec.CommandContext(ctx,c.path,argv...)
 }
 func selectEngine(requested string, managed, dockerAvailable bool)(string,error){
  switch requested {

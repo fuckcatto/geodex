@@ -20,7 +20,7 @@ func TestCompilerEngineSelection(t *testing.T) {
 }
 
 func TestManagedInitArguments(t *testing.T){
- want:=[]string{"init","--provider","wsl","--rootful=false","--now","--update-connection=false","geodex-builder"}
+ want:=[]string{"init","--rootful=false","--now","--update-connection=false","geodex-builder"}
  if got:=managedInitArgs();!reflect.DeepEqual(got,want){t.Fatalf("unexpected provisioning arguments %v",got)}
 }
 
@@ -36,4 +36,11 @@ func TestInstalledPodmanLookup(t *testing.T){
  if e:=os.WriteFile(machine,[]byte("fixture"),0600);e!=nil{t.Fatal(e)}
  if got:=findInstalledPodman(system,local);got!=machine{t.Fatal("machine install not preferred",got)}
  if got:=findInstalledPodman("relative","");got!=""{t.Fatal("relative path accepted")}
+}
+
+func TestManagedProviderEnv(t *testing.T){
+ original:=[]string{"PATH=test","containers_machine_provider=hyperv","OTHER=value","CONTAINERS_MACHINE_PROVIDER=other"}
+ want:=[]string{"PATH=test","OTHER=value","CONTAINERS_MACHINE_PROVIDER=wsl"}
+ if got:=managedProviderEnv(original);!reflect.DeepEqual(got,want){t.Fatal("wrong child environment",got)}
+ if original[1]!="containers_machine_provider=hyperv"{t.Fatal("caller environment modified")}
 }

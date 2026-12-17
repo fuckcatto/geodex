@@ -14,6 +14,7 @@ jobs:
     timeout-minutes: 35
     env:
       GEODEX_CONTAINER_ENGINE: podman
+      CONTAINERS_MACHINE_PROVIDER: wsl
     defaults:
       run:
         shell: pwsh
