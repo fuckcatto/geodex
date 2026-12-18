@@ -3,7 +3,11 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/scoop-preview.yml']
+    paths:
+      - '.github/workflows/scoop-preview.yml'
+      - '.github/workflows/windows-provisioning.yml'
+      - 'terminal/native/compiler_prepare.go'
+      - 'terminal/native/compiler_prepare_test.go'
 permissions:
   contents: read
 concurrency:

@@ -10,6 +10,7 @@ import (
  "errors"
  "fmt"
  "os"
+ "path/filepath"
  "sort"
  "strings"
 )
@@ -28,14 +29,29 @@ func compilerSeedFiles() map[string][]byte {
 }
 const offlineConfigure="mkdir -p /code/build-win/bindings/codegen && cp /opt/geodex-tools/Codegen /code/build-win/bindings/codegen/Codegen && cmake --preset win --presets-file /docker/CMakePresets.json -DCPM_SOURCE_CACHE=/opt/geodex-cpm -DFETCHCONTENT_UPDATES_DISCONNECTED=ON -DSKIP_BUILDING_CODEGEN=ON"
 const offlineBuild="cmake --build build-win --parallel 2"
-func compilerContext()([]byte,string,error){
+func compilerContextFiles()map[string][]byte{
  files:=compilerSeedFiles()
  files["Dockerfile"]=[]byte("FROM "+compilerTag+"\nWORKDIR /opt/geodex-seed\nCOPY . .\nRUN git -C /bindings fetch origin bd19e9a8ae57080b58f9288e40c6cc75755e8356 && git -C /bindings checkout --detach bd19e9a8ae57080b58f9288e40c6cc75755e8356 && rm -f /bindings/.pull-latest-promise\nRUN cmake --preset win --presets-file /docker/CMakePresets.json -DCPM_SOURCE_CACHE=/opt/geodex-cpm && "+offlineBuild+" && install -D -m 0755 build-win/bindings/codegen/Codegen /opt/geodex-tools/Codegen && rm -rf /opt/geodex-seed\nWORKDIR /code\n")
+ return files
+}
+func compilerContext()([]byte,string,error){
+ files:=compilerContextFiles()
  keys:=make([]string,0,len(files));for k:=range files{keys=append(keys,k)};sort.Strings(keys)
  var b bytes.Buffer;w:=tar.NewWriter(&b)
  for _,k:=range keys{data:=files[k];if e:=w.WriteHeader(&tar.Header{Name:k,Mode:0644,Size:int64(len(data))});e!=nil{return nil,"",e};if _,e:=w.Write(data);e!=nil{return nil,"",e}}
  if e:=w.Close();e!=nil{return nil,"",e}
  h:=sha256.Sum256(append(append([]byte{},b.Bytes()...),[]byte(offlineConfigure+"\n"+offlineBuild)...));return b.Bytes(),hex.EncodeToString(h[:]),nil
+}
+// Podman treats a lone "-" build context as a recipe from stdin, not as
+// Docker's tar stream. Materialize only the exact first-party recipe files
+// into a new private temporary directory before invoking remote Podman.
+func writeCompilerContext(dir string)error{
+ for name,data:=range compilerContextFiles(){
+  path:=filepath.Join(dir,filepath.FromSlash(name))
+  if e:=os.MkdirAll(filepath.Dir(path),0755);e!=nil{return e}
+  if e:=os.WriteFile(path,data,0644);e!=nil{return e}
+ }
+ return nil
 }
 func preparedCompiler(ctx context.Context,engine containerCLI,consent bool)(string,error){
  archive,recipe,e:=compilerContext();if e!=nil{return "",e}
@@ -44,10 +60,20 @@ func preparedCompiler(ctx context.Context,engine containerCLI,consent bool)(stri
  if e!=nil{
   if consent{if e=ask("Prepare the pinned Geode SDK dependencies once using Geodex's fixed first-party project? This requires network access and disk space.");e!=nil{return "",e}}
   step("Preparing trusted compiler dependencies (no user source)")
-  // Docker and Podman consume a deterministic tar stream containing only the seed.
   // Explicitly prevent a mutable base-tag refresh. The base is pulled by digest.
-  pull:="--pull=false";if engine.podman{pull="--pull=never"}
-  c:=engine.command(ctx,"build",pull,"--tag",tag,"-");c.Stdin=bytes.NewReader(archive);c.Stdout=os.Stdout;c.Stderr=os.Stderr
+  // Docker accepts the deterministic tar stream; Podman needs a directory.
+  var contextPath="-"
+  pull:="--pull=false"
+  if engine.podman{
+   pull="--pull=never"
+   dir,err:=os.MkdirTemp("","geodex-sdk-context-");if err!=nil{return "",err}
+   defer os.RemoveAll(dir)
+   if err=writeCompilerContext(dir);err!=nil{return "",err}
+   contextPath=dir
+  }
+  c:=engine.command(ctx,"build",pull,"--tag",tag,contextPath)
+  if !engine.podman{c.Stdin=bytes.NewReader(archive)}
+  c.Stdout=os.Stdout;c.Stderr=os.Stderr
   if e=c.Run();e!=nil{return "",fmt.Errorf("trusted SDK preparation failed: %w",e)}
   image,e=dockerOutput(ctx,engine,"image","inspect","--format","{{.Id}}",tag)
  }

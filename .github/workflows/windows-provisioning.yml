@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/windows-provisioning.yml'
+      - 'terminal/native/compiler_prepare.go'
+      - 'terminal/native/compiler_prepare_test.go'
 permissions:
   contents: read
 jobs:
@@ -72,4 +74,9 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or "$machine".Trim().ToLowerInvariant() -ne 'running false') { throw 'Expected a running rootless compiler machine' }
           'y' | & .\geodex-provision-test.exe compiler self-test
           if ($LASTEXITCODE -ne 0) { throw 'Windows compiler self-test failed' }
+          # A second setup must reuse the running VM and prepared SDK without consent prompts.
+          '' | & .\geodex-provision-test.exe compiler setup
+          if ($LASTEXITCODE -ne 0) { throw 'Repeat setup was not idempotent' }
+          & .\geodex-provision-test.exe compiler status
+          if ($LASTEXITCODE -ne 0) { throw 'Repeat setup left compiler unavailable' }
           Write-Host 'REAL WINDOWS PROVISIONING AND FIRST-PARTY COMPILE VERIFIED'
