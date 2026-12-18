@@ -2,6 +2,8 @@ package main
 
 import (
  "archive/zip"
+ "encoding/json"
+ "errors"
  "os"
  "path/filepath"
  "runtime"
@@ -21,7 +23,33 @@ func selfTestArchive(dir string)(SourceRecord,string,error){
  s=SourceRecord{Record:Record{Schema:1,ID:"831850126053739884",Name:"Geodex SDK preparation",ModID:"geodex.seed",Version:"v1.0.0",GD:"2.2091",Geode:"6.0.0",Platform:"win",SHA:h},Bytes:st.Size()}
  return s,path,nil
 }
-func compilerSelfTest()error{
+// Optional export retains the verified fixture for a separately authorized
+// test in an owned game installation. It does not launch or modify the game.
+func selfTestDestination(args []string)(string,error){
+ if len(args)==0{return "",nil}
+ if len(args)!=2||args[0]!="--export"||args[1]==""{return "",errors.New("usage: geodex compiler self-test [--export <new-directory>]")}
+ dest,e:=filepath.Abs(args[1]);if e!=nil{return "",e}
+ if _,e=os.Lstat(dest);!os.IsNotExist(e){return "",errors.New("self-test export directory must not exist")}
+ parent,e:=os.Stat(filepath.Dir(dest));if e!=nil||!parent.IsDir(){return "",errors.New("self-test export parent must be an existing directory")}
+ return dest,nil
+}
+func exportSelfTest(s SourceRecord,r Record,path,dest string)error{
+ if r.ID!="831850126053739884"||r.ModID!="geodex.seed"||r.Version!="v1.0.0"||r.Origin!="local"||r.RuntimeTested||r.SourceSHA!=s.SHA||s.ID!=r.ID||s.ModID!=r.ModID{return errors.New("not the fixed first-party compiler test")}
+ if e:=r.validate(r.ID);e!=nil{return e}
+ if e:=verify(path,r);e!=nil{return e}
+ // Create the output once, never replace an existing directory or package.
+ if e:=os.Mkdir(dest,0700);e!=nil{return e}
+ pkg:=filepath.Join(dest,"geodex.seed.geode")
+ receipt:=filepath.Join(dest,"compile-receipt.json")
+ if e:=copyFile(path,pkg,true);e!=nil{return e}
+ if e:=verify(pkg,r);e!=nil{return e}
+ f,e:=os.OpenFile(receipt,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600);if e!=nil{return e}
+ enc:=json.NewEncoder(f);enc.SetIndent("","  ")
+ e=enc.Encode(r);ce:=f.Close();if e!=nil{return e};return ce
+}
+func compilerSelfTest(args []string)error{
+ dest,e:=selfTestDestination(args);if e!=nil{return e}
+
  if e:=ask("Compile Geodex's fixed first-party test mod? No game files will be changed.");e!=nil{return e}
  if runtime.GOOS=="windows"{if e:=ensureCompilerReady();e!=nil{return e}}
  dir,e:=os.MkdirTemp("","geodex-self-test-");if e!=nil{return e};defer os.RemoveAll(dir)
@@ -34,6 +62,10 @@ func compilerSelfTest()error{
  if e=verify(filepath.Join(dir,r.SHA+".geode"),r);e!=nil{return e}
  good("Compiler self-test passed; compiled Windows package verified.")
  step("Package SHA-256: "+r.SHA)
+ if dest!=""{
+  if e=exportSelfTest(s,r,filepath.Join(dir,r.SHA+".geode"),dest);e!=nil{return e}
+  step("Verified fixture and compile receipt exported to "+dest)
+ }
  step("No game installation or runtime test performed.")
  return nil
 }

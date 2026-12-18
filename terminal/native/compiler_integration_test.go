@@ -5,6 +5,7 @@ import (
  "context"
  "time"
  "encoding/base64"
+ "encoding/json"
  "os"
  "path/filepath"
  "testing"
@@ -92,7 +93,19 @@ func TestCompilerSelfTestIntegration(t *testing.T){
  if _,e=preparedCompiler(ctx,engine,false);e!=nil{t.Fatal(e)}
  r:=compileFixture(t,s,dir,path)
  if r.RuntimeTested||r.Origin!="local"{t.Fatal("incorrect self-test evidence")}
- t.Log("COMPILER SELF-TEST PACKAGE VERIFIED",r.SHA)
+ exportDir:=filepath.Join(dir,"runtime-fixture")
+ packagePath:=filepath.Join(dir,r.SHA+".geode")
+ if e=exportSelfTest(s,r,packagePath,exportDir);e!=nil{t.Fatal(e)}
+ if e=verify(filepath.Join(exportDir,"geodex.seed.geode"),r);e!=nil{t.Fatal(e)}
+ raw,e:=os.ReadFile(filepath.Join(exportDir,"compile-receipt.json"));if e!=nil{t.Fatal(e)}
+ var receipt Record
+ if e=json.Unmarshal(raw,&receipt);e!=nil||receipt.SHA!=r.SHA||receipt.SourceSHA!=s.SHA||receipt.RuntimeTested{t.Fatal("incorrect exported evidence",e)}
+ if e=exportSelfTest(s,r,packagePath,exportDir);e==nil{t.Fatal("overwrote prior export")}
+ bad:=r;bad.SHA=strings.Repeat("0",64)
+ invalid:=filepath.Join(dir,"invalid-fixture")
+ if e=exportSelfTest(s,bad,packagePath,invalid);e==nil{t.Fatal("exported tampered package")}
+ if _,e=os.Stat(invalid);!os.IsNotExist(e){t.Fatal("invalid export created files")}
+ t.Log("COMPILER SELF-TEST PACKAGE AND RUNTIME FIXTURE EXPORT VERIFIED; runtime not tested",r.SHA)
 }
 
 func TestCloudflareIDIntegration(t *testing.T){

@@ -1,6 +1,11 @@
 name: Geodex offline compiler integration
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'terminal/native/compiler_selftest.go'
+      - 'terminal/native/compiler_selftest_test.go'
+      - 'terminal/native/compiler_integration_test.go'
   push:
     branches: [main]
     paths:
