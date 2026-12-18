@@ -123,9 +123,15 @@ def publish(root,days,project_id=None,expected_sha=None):
     if expected_sha is not None and (not re.fullmatch(r"[a-f0-9]{64}",expected_sha) or meta["sha256"]!=expected_sha):
         raise ValueError("reviewed source hash changed; review the exact new archive before publication")
     if days!=1: raise ValueError("retention is 24 hours after last download")
-    existing=resolve_existing(meta)
-    if existing: return existing
     if project_id is not None and not ID.fullmatch(project_id): raise ValueError("invalid existing project ID")
+    requested_id=project_id
+    existing=resolve_existing(meta)
+    if existing:
+        if requested_id and existing["id"]!=requested_id:
+            raise ValueError("exact reviewed source is already registered under a different ID; refusing duplicate registration")
+        return existing
+    if expected_sha is None:
+        raise ValueError("new publication requires the reviewed archive SHA-256")
     account=os.environ["GEODEX_CF_ACCOUNT"]
     database=os.environ["GEODEX_CF_DATABASE"]
     if not re.fullmatch(r"[a-f0-9]{32}",account) or not re.fullmatch(r"[a-f0-9-]{36}",database):
@@ -145,7 +151,10 @@ def publish(root,days,project_id=None,expected_sha=None):
         if not result["result"][0]["success"]: raise RuntimeError("reservation rejected")
     except (RuntimeError, urllib.error.HTTPError):
         existing=resolve_existing(meta)
-        if existing: return existing
+        if existing:
+            if requested_id and existing["id"]!=requested_id:
+                raise ValueError("exact reviewed source is already registered under a different ID; refusing duplicate registration")
+            return existing
         raise
     # The only credential sent to the Worker is the scoped, single-use token.
     target="https://geodex-api.formline-app-d6e2.workers.dev/v1/projects/"+project_id+"/source"
@@ -175,6 +184,8 @@ if __name__=="__main__":
     p.add_argument("--publish-reviewed-public-source",action="store_true",help="Confirm source was reviewed and explicitly authorized for public distribution")
     args=p.parse_args()
     if args.expected_sha256 and not args.publish_reviewed_public_source: p.error("--expected-sha256 requires explicit publication consent")
+    if args.publish_reviewed_public_source and not args.expected_sha256: p.error("publication requires --expected-sha256 from the exact source review plan")
+    if args.existing_id and not args.publish_reviewed_public_source: p.error("--existing-id requires explicit publication consent")
     if args.plan:
         if args.resolve or args.publish_reviewed_public_source or args.existing_id: p.error("--plan is read-only and cannot be combined with publication or --resolve")
         print(json.dumps(review_plan(args.source),indent=2))
