@@ -1,6 +1,14 @@
 name: Geodex Scoop preview
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/scoop-preview.yml'
+      - '.github/workflows/windows-provisioning.yml'
+      - 'terminal/native/compiler_*.go'
+      - 'terminal/native/main.go'
+      - 'terminal/native/source.go'
+      - 'terminal/packaging/manifest.py'
   push:
     branches: [main]
     paths:
@@ -13,13 +21,13 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: geodex-scoop-preview
+  group: geodex-scoop-preview-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main' }}
   cancel-in-progress: false
 env:
-  PREVIEW_VERSION: '0.1.5'
+  PREVIEW_VERSION: '0.1.6'
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: windows-latest
     timeout-minutes: 15
     defaults:
@@ -61,7 +69,7 @@ jobs:
             terminal/native/SHA256.txt
           if-no-files-found: error
   offline:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -84,7 +92,10 @@ jobs:
           GEODEX_CONTAINER_ENGINE: docker
         run: go test -v -run '^Test(OfflineCompilerIntegration|CompilerSelfTestIntegration)$' -count=1 -timeout=25m .
   windows-provision:
+    needs: [build]
     uses: ./.github/workflows/windows-provisioning.yml
+    with:
+      release_candidate: true
     # Verify current official Podman installation, rootless resource limits and compilation on the same release commit.
   publish:
     needs: [build, offline, windows-provision]
@@ -114,7 +125,7 @@ jobs:
           $tag = "cli-v$env:PREVIEW_VERSION"
           $existing = gh release view $tag --repo $env:GITHUB_REPOSITORY --json tagName 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag $exe --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Geodex CLI $env:PREVIEW_VERSION (developer preview)" --prerelease --notes "Unsigned Windows x64 CLI preview. Go tests, CLI smoke checks, isolated two-version upgrade/rollback, compiler self-test and clean Windows runner provisioning passed. Actual Geometry Dash runtime remains unverified. No game, compiler or mods are bundled."
+            gh release create $tag $exe --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Geodex CLI $env:PREVIEW_VERSION (developer preview)" --prerelease --notes "Unsigned Windows x64 CLI preview. Go tests, CLI smoke checks, isolated two-version upgrade/rollback, compiler self-test, verified first-party fixture export and clean Windows runner provisioning of the exact release binary passed. Actual Geometry Dash runtime remains unverified. No game, compiler or mods are bundled."
             if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
           }
           $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/geodex.exe"

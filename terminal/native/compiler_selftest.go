@@ -8,6 +8,7 @@ import (
  "path/filepath"
  "runtime"
  "sort"
+ "strings"
 )
 
 func selfTestArchive(dir string)(SourceRecord,string,error){
@@ -56,7 +57,7 @@ func compilerSelfTest(args []string)error{
  s,path,e:=selfTestArchive(dir);if e!=nil{return e}
  r,e:=compileArchive(s,dir,path);if e!=nil{
   // Keep diagnostics on-screen while the disposable test workspace exists.
-  if b,err:=os.ReadFile(filepath.Join(dir,"build.log"));err==nil{if len(b)>8192{b=b[len(b)-8192:]};step(string(b))}
+  if b,err:=os.ReadFile(filepath.Join(dir,"build.log"));err==nil{if len(b)>8192{b=b[len(b)-8192:]};for _,line:=range strings.Split(string(b),"\n"){if line!=""{step(line)}}}
   return e
  }
  if e=verify(filepath.Join(dir,r.SHA+".geode"),r);e!=nil{return e}

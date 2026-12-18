@@ -85,7 +85,7 @@ func compilerSetup(args []string)error{
  if e=awaitManagedMachine(ctx,path);e!=nil{return e}
  if e=checkDefaultPodmanConnection(ctx,path,previousDefault);e!=nil{return e}
  cli:=containerCLI{path:path,prefix:[]string{"--connection",managedMachine},podman:true}
- if osType,e:=dockerOutput(ctx,cli,"info","--format","{{.Host.OS}}");e!=nil||osType!="linux"{return errors.New("could not reach compiler machine")}
+ if e=awaitCompilerConnection(ctx,cli);e!=nil{return e}
  return prepareSelectedCompiler(ctx,cli)
 }
 func prepareSelectedCompiler(ctx context.Context,cli containerCLI)error{
