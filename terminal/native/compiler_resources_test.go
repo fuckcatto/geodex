@@ -20,3 +20,14 @@ func TestPodmanResourceRequirements(t *testing.T){
   {"",false},
  }{if e:=validatePodmanLimits(c.raw);(e==nil)!=c.ok{t.Fatalf("unexpected resource check %q: %v",c.raw,e)}}
 }
+
+func TestPodmanInfoJSON(t *testing.T){
+ for _,c:=range []struct{raw string;ok bool}{
+  {`{"host":{"cgroupVersion":"v2","cgroupControllers":["cpu","memory","pids"]}}`,true},
+  {`{"host":{"cgroupVersion":"v2","cgroupControllers":[]}}`,false},
+  {`{"host":{"cgroupVersion":"v2"}}`,false},
+  {`{"host":{"cgroupVersion":"v1","cgroupControllers":["cpu","memory","pids"]}}`,false},
+  {`{"host":null}`,false},
+  {`not JSON`,false},
+ }{if e:=validatePodmanInfo(c.raw);(e==nil)!=c.ok{t.Fatalf("unexpected resource check %q: %v",c.raw,e)}}
+}

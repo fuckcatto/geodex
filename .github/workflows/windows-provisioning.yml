@@ -54,6 +54,7 @@ jobs:
           }
       - name: Provision dedicated compiler using actual CLI
         run: |
+          # Geodex validates controller delegation from Podman's structured info.
           # CI-only affirmative input for known first-party setup operations on
           # this disposable runner. Normal user-facing CLI still requires consent.
           @('y','y','y','y','y','y') | & .\geodex-provision-test.exe compiler setup
