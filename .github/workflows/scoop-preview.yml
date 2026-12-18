@@ -83,7 +83,7 @@ jobs:
         run: go test -v -run '^Test(OfflineCompilerIntegration|CompilerSelfTestIntegration)$' -count=1 -timeout=25m .
   windows-provision:
     uses: ./.github/workflows/windows-provisioning.yml
-    # Provider and connection compatibility are tested on the same release commit.
+    # Verify current official Podman installation, rootless resource limits and compilation on the same release commit.
   publish:
     needs: [build, offline, windows-provision]
     if: github.ref == 'refs/heads/main'

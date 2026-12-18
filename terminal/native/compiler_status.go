@@ -26,6 +26,7 @@ func compilerStatus()error{
  format:="{{.OSType}}";if cli.podman{format="{{.Host.OS}}"}
  if value,e:=dockerOutput(ctx,cli,"info","--format",format);e!=nil||value!="linux"{return errors.New("selected Linux container engine is not ready")}
  good("Linux compiler engine reachable")
+ if e=checkPodmanLimits(ctx,cli);e!=nil{return e}
  if e=inspectCompilerImage(ctx,cli,compilerTag);e!=nil{return fmt.Errorf("official compiler image unavailable: %w; run geodex compiler setup",e)}
  good("Pinned base image available")
  _,recipe,e:=compilerContext();if e!=nil{return e}

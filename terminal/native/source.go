@@ -142,6 +142,7 @@ func compileArchive(s SourceRecord,dir,archive string)(Record,error){
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Minute);defer cancel()
  format:="{{.OSType}}";if docker.podman{format="{{.Host.OS}}"}
  osType,e:=dockerOutput(ctx,docker,"info","--format",format);if e!=nil||osType!="linux"{return r,errors.New("start the local Linux container engine")}
+ if e=checkPodmanLimits(ctx,docker);e!=nil{return r,e}
  // Resolve the official image to its immutable local ID; a cached image avoids repeated pulls.
  image,e:=dockerOutput(ctx,docker,"image","inspect","--format","{{.Id}}",compilerTag)
  if e!=nil{

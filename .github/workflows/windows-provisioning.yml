@@ -38,6 +38,8 @@ jobs:
       - name: Check real Windows prerequisites without modifying system features
         run: |
           if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { throw 'Runner lacks WSL; real provisioning cannot be verified' }
+          & wsl.exe --version
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect runner WSL version' }
           & wsl.exe --status
           if ($LASTEXITCODE -ne 0) { throw 'Runner WSL is not ready; no Windows features will be enabled automatically' }
           if (-not (Get-Command podman -ErrorAction SilentlyContinue) -and -not (Get-Command winget -ErrorAction SilentlyContinue)) {

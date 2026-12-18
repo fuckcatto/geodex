@@ -62,11 +62,13 @@ func compilerSetup(args []string)error{
   step("One-time compiler setup: Podman CLI, a rootless Linux VM, and official Geode compiler image. May require WSL2, disk space, administrator approval or a restart.")
   if e=windowsWSLPreflight(ctx);e!=nil{return e}
   if e=ask("Install Podman CLI through WinGet?");e!=nil{return e}
-  c:=exec.CommandContext(ctx,winget,"install","--id","RedHat.Podman","--exact","--source","winget");c.Stdout=os.Stdout;c.Stderr=os.Stderr;c.Stdin=os.Stdin
+  c:=exec.CommandContext(ctx,winget,podmanInstallArgs()...);c.Stdout=os.Stdout;c.Stderr=os.Stderr;c.Stdin=os.Stdin
   if e=c.Run();e!=nil{return fmt.Errorf("Podman installation failed: %w",e)}
   path,e=lookupCompiler("podman");if e!=nil{return errors.New("installation completed but the Podman executable is not in PATH or an official default installation directory; reopen the terminal and run geodex compiler setup again")}
   good("Podman executable located after installation")
  }
+ version,e:=managedPodmanCommand(ctx,path,"--version").Output();if e!=nil{return fmt.Errorf("cannot inspect Podman version: %w",e)}
+ step(strings.TrimSpace(string(version)))
  previousDefault,e:=defaultPodmanConnection(ctx,path);if e!=nil{return e}
  state,e:=machineState(ctx,path)
  if e!=nil{
@@ -87,6 +89,7 @@ func compilerSetup(args []string)error{
  return prepareSelectedCompiler(ctx,cli)
 }
 func prepareSelectedCompiler(ctx context.Context,cli containerCLI)error{
+ if e:=checkPodmanLimits(ctx,cli);e!=nil{return e}
  if _,e:=dockerOutput(ctx,cli,"image","inspect","--format","{{.Id}}",compilerTag);e!=nil{
   if e=ask("Download the pinned Geode SDK compiler image once?");e!=nil{return e}
   c:=cli.command(ctx,"pull",compilerTag);c.Stdout=os.Stdout;c.Stderr=os.Stderr;if e=c.Run();e!=nil{return e}
@@ -114,6 +117,10 @@ func windowsWSLPreflight(ctx context.Context)error{
 
 // The Windows setup explicitly selects WSL, matching its prerequisite check.
 // The provider choice applies only to newly created Geodex machines.
+// The upstream MSI package replaces the legacy RedHat.Podman bundle.
+func podmanInstallArgs()[]string{
+ return []string{"install","--id","Podman.CLI","--exact","--source","winget"}
+}
 func managedInitArgs()[]string{
  return []string{"init","--rootful=false","--now",managedMachine}
 }
