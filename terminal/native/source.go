@@ -120,6 +120,7 @@ func containerEngine()(containerCLI,error){
   state,e:=machineState(ctx,path);if e!=nil{return c,errors.New("managed Podman machine missing; run geodex compiler setup")}
   if state=="stopped"{previous,e:=defaultPodmanConnection(ctx,path);if e!=nil{return c,e};if e=ask("Start the dedicated Geodex compiler machine?");e!=nil{return c,e};if e=podmanMachineRun(ctx,path,"start",managedMachine);e!=nil{return c,e};if e=awaitManagedMachine(ctx,path);e!=nil{return c,e};if e=checkDefaultPodmanConnection(ctx,path,previous);e!=nil{return c,e}}else if state=="starting"{if e=awaitManagedMachine(ctx,path);e!=nil{return c,e}}else if state!="running"{return c,errors.New("compiler machine is not ready")}
   c.prefix=[]string{"--connection",managedMachine}
+  if state=="stopped"||state=="starting"{if e=awaitCompilerConnection(ctx,c);e!=nil{return c,e}}
  }
  return c,nil
 }
