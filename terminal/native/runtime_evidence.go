@@ -139,9 +139,11 @@ func writeRuntimeJSON(path,game string,value any)error{
  target:=filepath.Join(parent,filepath.Base(abs))
  // An evidence file must not be placed into the game installation, even
  // through an output-parent alias. Different drive letters remain valid.
- base:=strings.ToLower(filepath.Clean(game))
+ realGame,e:=filepath.EvalSymlinks(game);if e!=nil{return e}
+ base:=strings.ToLower(filepath.Clean(realGame))
  dest:=strings.ToLower(filepath.Clean(target))
- if dest==base||strings.HasPrefix(dest,base+string(filepath.Separator)){return errors.New("choose an evidence file outside the game directory")}
+ prefix:=strings.TrimRight(base,string(filepath.Separator))+string(filepath.Separator)
+ if dest==base||strings.HasPrefix(dest,prefix){return errors.New("choose an evidence file outside the game directory")}
  f,e:=os.OpenFile(target,os.O_WRONLY|os.O_CREATE|os.O_EXCL,0600);if e!=nil{return e}
  enc:=json.NewEncoder(f);enc.SetIndent("","  ")
  e=enc.Encode(value);ce:=f.Close();if e!=nil{return e};return ce
