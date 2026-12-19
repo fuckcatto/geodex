@@ -78,11 +78,23 @@ jobs:
           }
       - name: Verify declined setup cannot compile or export
         run: |
+          # Both commands are expected to return exit code 1. Consume that
+          # code explicitly so the Actions PowerShell wrapper does not fail
+          # the step after the negative-path assertions have passed.
+          $PSNativeCommandUseErrorActionPreference = $false
           $dest = Join-Path $env:RUNNER_TEMP 'geodex-declined-fixture'
           & .\geodex-provision-test.exe compiler status
-          if ($LASTEXITCODE -eq 0) { throw 'Expected an unprovisioned compiler' }
-          @('y','n') | & .\geodex-provision-test.exe compiler self-test --export $dest
-          if ($LASTEXITCODE -eq 0 -or (Test-Path -LiteralPath $dest)) { throw 'Declined setup still created an export' }
+          if ($LASTEXITCODE -ne 1) { throw 'Expected an unprovisioned compiler (exit 1)' }
+          $declined = @('y','n') | & .\geodex-provision-test.exe compiler self-test --export $dest 2>&1
+          $declineCode = $LASTEXITCODE
+          $declined | ForEach-Object { Write-Host "$_" }
+          if ($declineCode -ne 1 -or (Test-Path -LiteralPath $dest)) { throw 'Declined setup did not fail closed' }
+          $output = $declined | Out-String
+          if ($output -notmatch 'Start the guided setup now\?' -or $output -notmatch '! cancelled') { throw 'Expected explicit guided-setup cancellation' }
+          & .\geodex-provision-test.exe compiler status
+          if ($LASTEXITCODE -ne 1) { throw 'Declined setup unexpectedly left a ready compiler' }
+          Write-Host 'GUIDED SETUP DECLINED; NO FIXTURE EXPORTED; COMPILER STILL UNREADY'
+          exit 0
       - name: Guided first-run provisioning and verified first-party export
         run: |
           $dest = Join-Path $env:RUNNER_TEMP 'geodex-runtime-fixture'
@@ -110,6 +122,7 @@ jobs:
             runtimeTested = $false
           } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM (Join-Path $dest 'fixture-evidence.json')
           Write-Host "Verified Windows fixture export: $hash; game runtime not tested"
+          Get-Content -Raw -LiteralPath (Join-Path $dest 'fixture-evidence.json') | Write-Host
       - name: Verify rootless compiler and repeat setup
         run: |
           $podman = Get-Command podman -ErrorAction SilentlyContinue
