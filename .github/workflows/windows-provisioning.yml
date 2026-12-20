@@ -151,7 +151,7 @@ jobs:
           Write-Host 'REAL WINDOWS FIRST-RUN PROVISIONING AND FIRST-PARTY EXPORT VERIFIED'
       - uses: actions/upload-artifact@v4
         with:
-          name: geodex-runtime-fixture-windows
+          name: ${{ inputs.fixture_target == '6.1.0' && 'geodex-runtime-fixture-windows-geode-6.1.0' || 'geodex-runtime-fixture-windows' }}
           path: |
             ${{ runner.temp }}/geodex-runtime-fixture/geodex.seed.geode
             ${{ runner.temp }}/geodex-runtime-fixture/compile-receipt.json
@@ -198,7 +198,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ inputs.runtime_kit || (inputs.release_candidate && github.event_name == 'pull_request') }}
         with:
-          name: geodex-guided-runtime-test-windows
+          name: ${{ inputs.fixture_target == '6.1.0' && 'geodex-guided-runtime-test-windows-geode-6.1.0' || 'geodex-guided-runtime-test-windows' }}
           path: ${{ runner.temp }}/geodex-guided-runtime-kit/
           if-no-files-found: error
           retention-days: 14

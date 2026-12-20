@@ -23,7 +23,7 @@ import (
  "unicode"
 )
 
-const cliVersion = "0.1.6"
+const cliVersion = "0.1.7"
 const repo = "https://github.com/fuckcatto/geodex"
 const registry = "https://raw.githubusercontent.com/fuckcatto/geodex/main/registry/projects/"
 const cloudRegistry = "https://geodex-api.formline-app-d6e2.workers.dev/v1/projects/"
