@@ -153,7 +153,9 @@ func writeRuntimeJSON(path,game string,value any)error{
 // their owned game. finish: after one normal launch and exit. No game files
 // are written, no process is launched and no log text is printed or uploaded.
 func compilerRuntimeCheck(args []string)error{
- if (len(args)!=3||args[0]!="begin")&&(len(args)!=4||args[0]!="finish"){return errors.New("usage: geodex compiler runtime-check begin <fixture-dir> <new-session.json> | finish <fixture-dir> <session.json> <new-report.json>")}
+ if len(args)==1&&args[0]=="guided"{return guidedRuntimeCheck(false)}
+ if len(args)==1&&args[0]=="kit-verify"{return guidedRuntimeCheck(true)}
+ if (len(args)!=3||args[0]!="begin")&&(len(args)!=4||args[0]!="finish"){return errors.New("usage: geodex compiler runtime-check guided | kit-verify | begin <fixture-dir> <new-session.json> | finish <fixture-dir> <session.json> <new-report.json>")}
  r,e:=runtimeFixture(args[1]);if e!=nil{return e}
  game,fingerprint,e:=runtimeGame(r);if e!=nil{return e}
  names,e:=runtimeLogs(game);if e!=nil{return e}

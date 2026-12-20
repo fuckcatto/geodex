@@ -151,3 +151,46 @@ jobs:
             ${{ runner.temp }}/geodex-runtime-fixture/fixture-evidence.json
           if-no-files-found: error
           retention-days: 14
+      - name: Assemble and verify paired guided runtime test kit
+        if: ${{ inputs.release_candidate && github.event_name == 'pull_request' }}
+        run: |
+          $kit = Join-Path $env:RUNNER_TEMP 'geodex-guided-runtime-kit'
+          $fixture = Join-Path $kit 'fixture'
+          $export = Join-Path $env:RUNNER_TEMP 'geodex-runtime-fixture'
+          New-Item -ItemType Directory -Path $fixture -Force | Out-Null
+          Copy-Item -LiteralPath 'geodex-provision-test.exe' -Destination (Join-Path $kit 'geodex.exe')
+          foreach ($file in @('geodex.seed.geode','compile-receipt.json','fixture-evidence.json')) {
+            Copy-Item -LiteralPath (Join-Path $export $file) -Destination $fixture
+          }
+          @'
+          @echo off
+          cd /d "%~dp0"
+          "%~dp0geodex.exe" compiler runtime-check guided
+          set "result=%ERRORLEVEL%"
+          echo.
+          pause
+          exit /b %result%
+          '@ | Set-Content -Encoding ascii (Join-Path $kit 'START-RUNTIME-TEST.cmd')
+          @'
+          Geodex first-party runtime test — candidate, not a public release.
+          Extract the entire ZIP outside Geometry Dash. Review the fixed seed
+          source and the workflow artifact checksums before running unsigned code.
+          This is only for an owned GD 2.2091 / Geode 6.0.0 installation.
+          Double-click START-RUNTIME-TEST.cmd (or run geodex.exe compiler runtime-check guided).
+          Approve temporary installation only after reviewing the diagnostic.
+          Normally launch the game once, close it, and press Enter.
+          The CLI checks the fresh log and removes its own unchanged diagnostic.
+          Only the sanitized report.json in the new runtime-test folder is intended for voluntary sharing.
+          If interrupted, close the game and remove Geodex SDK preparation normally.
+          Do not bypass Windows security restrictions. Runtime remains unverified until a real test.
+          '@ | Set-Content -Encoding utf8NoBOM (Join-Path $kit 'README.txt')
+          & (Join-Path $kit 'geodex.exe') compiler runtime-check kit-verify
+          if ($LASTEXITCODE -ne 0) { throw 'Guided runtime kit did not verify' }
+          Write-Host 'PAIRED GUIDED RUNTIME TEST KIT VERIFIED (no licensed game launched)'
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.release_candidate && github.event_name == 'pull_request' }}
+        with:
+          name: geodex-guided-runtime-test-windows
+          path: ${{ runner.temp }}/geodex-guided-runtime-kit/
+          if-no-files-found: error
+          retention-days: 14

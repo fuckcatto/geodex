@@ -226,7 +226,7 @@ func deployChecked(r Record,mods,dir,statePath string,old *State,rollback bool,c
 func run(args []string)error{
  cmd:="help";if len(args)>0{cmd=args[0]}
  fmt.Printf("\n  G E O D E X .\n  %s\n\n",clean(cmd))
- if cmd=="help"||cmd=="--help"||cmd=="-h"{fmt.Println("  resolve | install | build | update | uninstall | rollback | logs <project-id>\n  upgrade <installed-id> <new-source-id>\n  review <project-id> <new-directory>\n  doctor | list | status <project-id> | compiler status | compiler setup | compiler self-test [--export <new-directory>] | compiler runtime-check begin/finish");return nil}
+ if cmd=="help"||cmd=="--help"||cmd=="-h"{fmt.Println("  resolve | install | build | update | uninstall | rollback | logs <project-id>\n  upgrade <installed-id> <new-source-id>\n  review <project-id> <new-directory>\n  doctor | list | status <project-id> | compiler status | compiler setup | compiler self-test [--export <new-directory>] | compiler runtime-check guided | kit-verify | begin/finish");return nil}
  if cmd=="--version"{fmt.Println(cliVersion);return nil}
  if cmd=="compiler"{if len(args)>=2&&args[1]=="runtime-check"{return compilerRuntimeCheck(args[2:])};if len(args)>=2&&args[1]=="self-test"{return compilerSelfTest(args[2:])};if len(args)==2&&args[1]=="status"{return compilerStatus()};return compilerSetup(args[1:])}
  if cmd=="resolve"{if len(args)!=2||!idRE.MatchString(args[1]){return errors.New("enter a 16–20 digit project ID")};return showResolution(args[1])}
