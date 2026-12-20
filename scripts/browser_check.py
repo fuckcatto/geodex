@@ -8,6 +8,7 @@ with sync_playwright() as p:
         page = browser.new_page(viewport={'width':width,'height':height})
         errors=[]
         page.on('pageerror', lambda err: errors.append(str(err)))
+        page.add_init_script("""Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{writeText: async (text) => {window.copiedText = text;}}});""")
         page.goto(url)
         assert page.locator('body').evaluate('(e)=>getComputedStyle(e).display') == 'flex'
         assert page.locator('.top').evaluate('(e)=>getComputedStyle(e).display') == 'grid'
@@ -29,12 +30,16 @@ with sync_playwright() as p:
         page.locator('[data-tab="terminal"]').click()
         assert page.locator('#terminal').is_visible()
         assert page.locator('#terminal .terminal-line').count() == 1
-        assert page.locator('#terminal #setup-command').inner_text() == 'winget install Geodex.Geodex'
-        assert page.locator('#terminal .package-pending').inner_text() == 'Pending'
+        setup = 'scoop bucket add geodex https://github.com/fuckcatto/geodex.git\nscoop install geodex/geodex'
+        assert page.locator('#terminal #setup-command').text_content() == setup
+        assert page.locator('#terminal .package-pending, #terminal .terminal-bottom').count() == 0
+        page.locator('#terminal [data-copy="setup-command"]').click()
+        assert page.evaluate('window.copiedText') == setup
+        assert page.locator('html').evaluate('(e)=>e.scrollWidth <= innerWidth')
         assert page.locator('[data-tab="agent"]').count() == 0
         page.locator('[data-tab="docs"]').click()
         assert page.locator('#docs').is_visible()
-        assert page.locator('#docs .human-commands > div').count() == 7
+        assert page.locator('#docs .human-commands > div').count() == 18
         assert not page.locator('#docs .human-commands').is_visible()
         page.wait_for_timeout(400)
         accordion=page.locator('#docs details').first
