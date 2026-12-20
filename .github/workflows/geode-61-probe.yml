@@ -1,0 +1,32 @@
+name: Geode 6.1 compiler compatibility probe
+on:
+  push:
+    branches: [experiment/geode-6.1-compiler]
+    paths: [.github/workflows/geode-61-probe.yml]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Verify official SDK image and bindings
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref=ghcr.io/geode-sdk/geode:windows-6.1.0
+          docker buildx imagetools inspect "$ref" | tee "$RUNNER_TEMP/geode-image.txt"
+          digest=$(awk '$1=="Digest:" {print $2; exit}' "$RUNNER_TEMP/geode-image.txt")
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          pinned="ghcr.io/geode-sdk/geode@$digest"
+          echo "PINNED_IMAGE=$pinned"
+          docker pull --platform linux/amd64 "$pinned"
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 1 --pids-limit 256 --entrypoint /bin/bash "$pinned" -ec '
+            printf "GEODE_SDK=%s\n" "$GEODE_SDK"
+            cat "$GEODE_SDK/VERSION"
+            printf "\nSDK_COMMIT="
+            git -C "$GEODE_SDK" rev-parse HEAD
+            printf "BINDINGS_COMMIT="
+            git -C /bindings rev-parse HEAD
+            cat /docker/CMakePresets.json
+          '
