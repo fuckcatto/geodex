@@ -61,3 +61,34 @@ func TestRuntimeFixtureRequiresFirstPartyReceipt(t *testing.T){
  r.RuntimeTested=false;r.ModID="geodex.other"
  if validRuntimeFixture(r,s.SHA)==nil{t.Fatal("accepted another mod")}
 }
+
+// Synthetic recreation of the verified upstream nested logger format.
+// No user log, local paths, unrelated mod names or user timestamps are stored.
+func TestRuntimeMarkerNestedFirstPartyLoad(t *testing.T){
+ start:="12:34:56 INFO  [Main] [Geode]:   Loading mod geodex.seed v1.0.0"
+ binary:="12:34:56 DEBUG [Main] [Geode]:     Loading binary"
+ identified:="12:34:56 DEBUG [Main] [Geode]:     Loading binary for mod geodex.seed"
+ marker:="12:34:56 INFO  [M>] [Geodex SDK>]: Geodex SDK preparation"
+ join:=func(lines ...string)[]byte{return []byte(strings.Join(lines,"\r\n")+"\r\n")}
+ for _,valid:=range [][]byte{
+  join(start,binary,identified,marker),
+  join(start,marker), // file log level INFO may omit both DEBUG lines
+  join(strings.Replace(start,"12:34:56","12:34:56.123",1),strings.Replace(marker,"12:34:56","12:34:56.456",1)),
+ }{
+  if n:=runtimeMarkers(valid);n!=1{t.Fatalf("expected exactly one nested marker, got %d",n)}
+ }
+ for _,invalid:=range [][]byte{
+  join(marker),
+  join(identified,marker),
+  join(strings.Replace(start,"geodex.seed","other.mod",1),binary,marker),
+  join(start,"12:34:56 DEBUG [Main] [Geode]:     Loading binary for mod other.mod",marker),
+  join(start,binary,identified,"12:34:56 INFO  [Main] [Geode]:   Loading mod other.mod v1.0.0",marker),
+  join(start,binary,identified,strings.Replace(marker,"INFO ","WARN ",1)),
+  join(start,binary,identified,strings.Replace(marker,"Geodex SDK>","Other SDK>",1)),
+  join(start,binary,identified,marker+" extra"),
+  join(start,binary,identified,marker,marker),
+ }{
+  if n:=runtimeMarkers(invalid);n!=0{t.Fatalf("accepted unbound or malformed nested marker: %d",n)}
+ }
+ if n:=runtimeMarkers(join(start,binary,identified,marker,start,binary,identified,marker));n!=2{t.Fatalf("duplicate sessions must remain distinguishable: %d",n)}
+}

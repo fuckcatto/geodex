@@ -15,12 +15,19 @@ import (
 )
 
 // This is evidence collection for the fixed diagnostic, not a game launcher.
-// The Geode v6.0.0 file logger formats the local time, severity, optional
-// thread, full mod display name and message. Never echo unrelated log contents.
+// The Geode v6 file logger formats the local time, severity, optional
+// thread, mod display name (possibly truncated) and message. Never echo unrelated log contents.
 const runtimeLogLimit int64 = 16 * 1024 * 1024
 const runtimeLogLimitCount = 4096
 const runtimeLogLayout = "Geode 2006-01-02 15.04.05.log"
-var runtimeMarkerRE = regexp.MustCompile(`^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]{3})? INFO  (?:\[[^\]\r\n]+\] )?\[Geodex SDK preparation\]: *Geodex SDK preparation$`)
+const runtimeTimeRE = `^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]{3})? `
+var runtimeMarkerRE = regexp.MustCompile(runtimeTimeRE+`INFO  (?:\[[^\]\r\n]+\] )?\[Geodex SDK preparation\]: *Geodex SDK preparation$`)
+// Geode v6 truncates thread and source labels inside the loader's nested
+// binary-load scope. Accept the exact observed abbreviated first-party label
+// only with the loader's preceding fixed mod identity, never a bare message.
+var runtimeTruncatedMarkerRE = regexp.MustCompile(runtimeTimeRE+`INFO  \[M>\] \[Geodex SDK>\]: *Geodex SDK preparation$`)
+var runtimeDiagnosticLoadRE = regexp.MustCompile(runtimeTimeRE+`INFO  \[Main\] \[Geode\]: +Loading mod geodex\.seed v1\.0\.0$`)
+var runtimeDiagnosticBinaryRE = regexp.MustCompile(runtimeTimeRE+`DEBUG \[Main\] \[Geode\]: +Loading binary(?: for mod geodex\.seed)?$`)
 
 type runtimeSession struct {
  Schema int `json:"schema"`
@@ -68,7 +75,8 @@ func runtimeFixture(dir string)(Record,error){
  if e=json.Unmarshal(b,&r);e!=nil{return r,e}
  // Derive the expected source hash from the same deterministic seed archive.
  temp,e:=os.MkdirTemp("","geodex-runtime-source-");if e!=nil{return r,e};defer os.RemoveAll(temp)
- s,_,e:=selfTestArchive(temp);if e!=nil{return r,e}
+ profile,e:=seedProfile(r.Geode);if e!=nil{return r,e}
+ s,_,e:=selfTestArchiveFor(temp,profile);if e!=nil{return r,e}
  if e=validRuntimeFixture(r,s.SHA);e!=nil{return r,e}
  p:=filepath.Join(dir,"geodex.seed.geode")
  if e=verifyRuntimePackage(p,r);e!=nil{return r,e}
@@ -128,9 +136,26 @@ func freshRuntimeLog(s runtimeSession,names []string,now time.Time)(string,error
 }
 func runtimeMarkers(b []byte)int{
  count:=0
- for _,line:=range strings.Split(string(b),"\n"){
-  if runtimeMarkerRE.MatchString(strings.TrimSuffix(line,"\r")){count++}
+ pending:=false
+ debugLines:=0
+ ambiguous:=false
+ for _,raw:=range strings.Split(string(b),"\n"){
+  line:=strings.TrimSuffix(raw,"\r")
+  switch {
+  case runtimeDiagnosticLoadRE.MatchString(line):
+   pending=true;debugLines=0;continue
+  case pending&&debugLines<2&&runtimeDiagnosticBinaryRE.MatchString(line):
+   debugLines++;continue
+  case runtimeMarkerRE.MatchString(line):
+   count++
+  case runtimeTruncatedMarkerRE.MatchString(line):
+   if pending{count++}else{ambiguous=true}
+  }
+  // Only the loader's contiguous start/binary/marker sequence establishes
+  // the abbreviated source identity. Any unrelated line invalidates it.
+  pending=false
  }
+ if ambiguous{return 0}
  return count
 }
 func writeRuntimeJSON(path,game string,value any)error{
