@@ -11,17 +11,18 @@ import (
  "strings"
 )
 
-func selfTestArchive(dir string)(SourceRecord,string,error){
+func selfTestArchive(dir string)(SourceRecord,string,error){return selfTestArchiveFor(dir,defaultCompilerProfile)}
+func selfTestArchiveFor(dir string,profile compilerProfile)(SourceRecord,string,error){
  var s SourceRecord
  path:=filepath.Join(dir,"self-test.zip")
  f,e:=os.OpenFile(path,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600);if e!=nil{return s,path,e}
  z:=zip.NewWriter(f)
- files:=compilerSeedFiles()
+ files:=compilerSeedFilesFor(profile)
  keys:=make([]string,0,len(files));for k:=range files{keys=append(keys,k)};sort.Strings(keys)
  for _,k:=range keys{w,err:=z.Create(k);if err==nil{_,err=w.Write(files[k])};if err!=nil{z.Close();f.Close();return s,path,err}}
  if e=z.Close();e!=nil{f.Close();return s,path,e};if e=f.Close();e!=nil{return s,path,e}
  h,e:=hash(path);if e!=nil{return s,path,e};st,e:=os.Stat(path);if e!=nil{return s,path,e}
- s=SourceRecord{Record:Record{Schema:1,ID:"831850126053739884",Name:"Geodex SDK preparation",ModID:"geodex.seed",Version:"v1.0.0",GD:"2.2091",Geode:"6.0.0",Platform:"win",SHA:h},Bytes:st.Size()}
+ s=SourceRecord{Record:Record{Schema:1,ID:"831850126053739884",Name:"Geodex SDK preparation",ModID:"geodex.seed",Version:"v1.0.0",GD:"2.2091",Geode:profile.target,Platform:"win",SHA:h},Bytes:st.Size()}
  return s,path,nil
 }
 // Optional export retains the verified fixture for a separately authorized
@@ -49,12 +50,13 @@ func exportSelfTest(s SourceRecord,r Record,path,dest string)error{
  e=enc.Encode(r);ce:=f.Close();if e!=nil{return e};return ce
 }
 func compilerSelfTest(args []string)error{
- dest,e:=selfTestDestination(args);if e!=nil{return e}
+ profile,remaining,e:=parseCompilerTarget(args);if e!=nil{return e}
+ dest,e:=selfTestDestination(remaining);if e!=nil{return e}
 
  if e:=ask("Compile Geodex's fixed first-party test mod? No game files will be changed.");e!=nil{return e}
- if runtime.GOOS=="windows"{if e:=ensureCompilerReady();e!=nil{return e}}
+ if runtime.GOOS=="windows"{if e:=ensureCompilerReadyFor(profile);e!=nil{return e}}
  dir,e:=os.MkdirTemp("","geodex-self-test-");if e!=nil{return e};defer os.RemoveAll(dir)
- s,path,e:=selfTestArchive(dir);if e!=nil{return e}
+ s,path,e:=selfTestArchiveFor(dir,profile);if e!=nil{return e}
  r,e:=compileArchive(s,dir,path);if e!=nil{
   // Keep diagnostics on-screen while the disposable test workspace exists.
   if b,err:=os.ReadFile(filepath.Join(dir,"build.log"));err==nil{if len(b)>8192{b=b[len(b)-8192:]};for _,line:=range strings.Split(string(b),"\n"){if line!=""{step(line)}}}

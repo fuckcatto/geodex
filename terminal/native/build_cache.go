@@ -12,7 +12,8 @@ type BuildReceipt struct {
 }
 func readBuildCache(s SourceRecord,dir string)(Record,bool){
  var empty Record
- _,recipe,e:=compilerContext();if e!=nil{return empty,false}
+ profile,e:=compilerProfileFor(s);if e!=nil{return empty,false}
+ _,recipe,e:=compilerContextFor(profile);if e!=nil{return empty,false}
  p:=filepath.Join(dir,"build-receipt.json")
  st,e:=os.Lstat(p);if e!=nil||!st.Mode().IsRegular()||st.Size()>maxRecord{return empty,false}
  data,e:=os.ReadFile(p);if e!=nil{return empty,false}
@@ -25,7 +26,8 @@ func readBuildCache(s SourceRecord,dir string)(Record,bool){
  return r,true
 }
 func writeBuildCache(s SourceRecord,dir string,r Record)error{
- _,recipe,e:=compilerContext();if e!=nil{return e}
+ profile,e:=compilerProfileFor(s);if e!=nil{return e}
+ _,recipe,e:=compilerContextFor(profile);if e!=nil{return e}
  data,e:=json.Marshal(BuildReceipt{Recipe:recipe,Record:r});if e!=nil{return e}
  f,e:=os.CreateTemp(dir,".receipt-");if e!=nil{return e};defer os.Remove(f.Name())
  if _,e=f.Write(data);e!=nil{f.Close();return e};if e=f.Close();e!=nil{return e}

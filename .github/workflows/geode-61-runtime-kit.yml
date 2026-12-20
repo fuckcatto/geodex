@@ -1,0 +1,16 @@
+name: Geode 6.1 first-party Windows runtime kit
+on:
+  push:
+    branches: [experiment/geode-6.1-compiler]
+    paths:
+      - 'terminal/native/**'
+      - '.github/workflows/windows-provisioning.yml'
+      - '.github/workflows/geode-61-runtime-kit.yml'
+permissions:
+  contents: read
+jobs:
+  provision-and-kit:
+    uses: ./.github/workflows/windows-provisioning.yml
+    with:
+      fixture_target: '6.1.0'
+      runtime_kit: true

@@ -82,7 +82,7 @@ func norm(s string) string {return strings.TrimPrefix(s,"v")}
 func (r Record) validate(id string) error {
  if r.Schema!=1||r.ID!=id||!idRE.MatchString(id)||r.Platform!="win"||!validMod(r.ModID)||len(r.Name)==0||len(r.Name)>400||clean(r.Name)!=r.Name{return errors.New("invalid registry identity")}
  if !versionRE.MatchString(r.Version)||!versionRE.MatchString(r.Geode)||!gdRE.MatchString(r.GD){return errors.New("invalid version fields")}
- if r.Origin=="local"{if !shaRE.MatchString(r.SHA)||!shaRE.MatchString(r.SourceSHA)||!imageRE.MatchString(r.BuildImage)||r.Asset!=""||r.Commit!=""||r.Logs!=""||r.RuntimeTested||r.GD!="2.2091"||norm(r.Geode)!="6.0.0"{return errors.New("invalid local build evidence")};return nil}
+ if r.Origin=="local"{if !shaRE.MatchString(r.SHA)||!shaRE.MatchString(r.SourceSHA)||!imageRE.MatchString(r.BuildImage)||r.Asset!=""||r.Commit!=""||r.Logs!=""||r.RuntimeTested||r.GD!="2.2091"||(norm(r.Geode)!="6.0.0"&&!(r.Geode=="6.1.0"&&fixedDiagnosticIdentity(r))){return errors.New("invalid local build evidence")};return nil}
  if r.Origin!=""{return errors.New("unknown build origin")}
  if !shaRE.MatchString(r.SHA)||!commitRE.MatchString(r.Commit)||!logRE.MatchString(r.Logs){return errors.New("invalid build evidence")}
  if r.Asset!=repo+"/releases/download/project-"+id+"-v"+norm(r.Version)+"/"+r.ModID+".geode"{return errors.New("unexpected release URL")}
@@ -226,9 +226,9 @@ func deployChecked(r Record,mods,dir,statePath string,old *State,rollback bool,c
 func run(args []string)error{
  cmd:="help";if len(args)>0{cmd=args[0]}
  fmt.Printf("\n  G E O D E X .\n  %s\n\n",clean(cmd))
- if cmd=="help"||cmd=="--help"||cmd=="-h"{fmt.Println("  resolve | install | build | update | uninstall | rollback | logs <project-id>\n  upgrade <installed-id> <new-source-id>\n  review <project-id> <new-directory>\n  doctor | list | status <project-id> | compiler status | compiler setup | compiler self-test [--export <new-directory>] | compiler runtime-check guided | kit-verify | begin/finish");return nil}
+ if cmd=="help"||cmd=="--help"||cmd=="-h"{fmt.Println("  resolve | install | build | update | uninstall | rollback | logs <project-id>\n  upgrade <installed-id> <new-source-id>\n  review <project-id> <new-directory>\n  doctor | list | status <project-id> | compiler status [--target <version>] | compiler setup [--target <version>] | compiler self-test [--target <version>] [--export <new-directory>] | compiler runtime-check guided | kit-verify | begin/finish");return nil}
  if cmd=="--version"{fmt.Println(cliVersion);return nil}
- if cmd=="compiler"{if len(args)>=2&&args[1]=="runtime-check"{return compilerRuntimeCheck(args[2:])};if len(args)>=2&&args[1]=="self-test"{return compilerSelfTest(args[2:])};if len(args)==2&&args[1]=="status"{return compilerStatus()};return compilerSetup(args[1:])}
+ if cmd=="compiler"{if len(args)>=2&&args[1]=="runtime-check"{return compilerRuntimeCheck(args[2:])};if len(args)>=2&&args[1]=="self-test"{return compilerSelfTest(args[2:])};if len(args)>=2&&args[1]=="status"{profile,remaining,e:=parseCompilerTarget(args[2:]);if e!=nil{return e};if len(remaining)!=0{return errors.New("unexpected compiler status argument")};return compilerStatusFor(profile)};return compilerSetup(args[1:])}
  if cmd=="resolve"{if len(args)!=2||!idRE.MatchString(args[1]){return errors.New("enter a 16–20 digit project ID")};return showResolution(args[1])}
  if cmd=="review"{if len(args)!=3||!idRE.MatchString(args[1]){return errors.New("usage: geodex review <project-id> <new-directory>")};return reviewProject(args[1],args[2])}
  if runtime.GOOS!="windows"{return errors.New("Windows only")}

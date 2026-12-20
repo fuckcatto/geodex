@@ -68,7 +68,8 @@ func runtimeFixture(dir string)(Record,error){
  if e=json.Unmarshal(b,&r);e!=nil{return r,e}
  // Derive the expected source hash from the same deterministic seed archive.
  temp,e:=os.MkdirTemp("","geodex-runtime-source-");if e!=nil{return r,e};defer os.RemoveAll(temp)
- s,_,e:=selfTestArchive(temp);if e!=nil{return r,e}
+ profile,e:=seedProfile(r.Geode);if e!=nil{return r,e}
+ s,_,e:=selfTestArchiveFor(temp,profile);if e!=nil{return r,e}
  if e=validRuntimeFixture(r,s.SHA);e!=nil{return r,e}
  p:=filepath.Join(dir,"geodex.seed.geode")
  if e=verifyRuntimePackage(p,r);e!=nil{return r,e}

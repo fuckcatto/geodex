@@ -36,7 +36,10 @@ func podmanMachineRun(ctx context.Context,path string,args ...string)error{
  c:=managedPodmanCommand(ctx,path,append([]string{"machine"},args...)...);c.Stdout=os.Stdout;c.Stderr=os.Stderr;return c.Run()
 }
 func ensureCompilerReady()error{
- return prepareIfNeeded(compilerStatus,func()error{return ask("Compiler is not ready. Start the guided setup now?")},func()error{return compilerSetup([]string{"setup"})})
+ return ensureCompilerReadyFor(defaultCompilerProfile)
+}
+func ensureCompilerReadyFor(profile compilerProfile)error{
+ return prepareIfNeeded(func()error{return compilerStatusFor(profile)},func()error{return ask("Compiler is not ready. Start the guided setup now?")},func()error{return compilerSetupFor(profile)})
 }
 func prepareIfNeeded(status,consent,setup func()error)error{
  if e:=status();e==nil{return nil}else{step(e.Error())}
@@ -45,7 +48,12 @@ func prepareIfNeeded(status,consent,setup func()error)error{
  return status()
 }
 func compilerSetup(args []string)error{
- if len(args)!=1||args[0]!="setup"{return errors.New("usage: geodex compiler setup")}
+ if len(args)==0||args[0]!="setup"{return errors.New("usage: geodex compiler setup [--target 6.0.0|6.1.0]")}
+ profile,remaining,e:=parseCompilerTarget(args[1:]);if e!=nil{return e}
+ if len(remaining)!=0{return errors.New("unexpected compiler setup argument")}
+ return compilerSetupFor(profile)
+}
+func compilerSetupFor(profile compilerProfile)error{
  if runtime.GOOS!="windows"{return errors.New("managed compiler setup currently targets Windows")}
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Minute);defer cancel()
  selected,e:=preferredEngine();if e!=nil{return e}
@@ -54,7 +62,7 @@ func compilerSetup(args []string)error{
   cli:=containerCLI{path:path}
   if osType,e:=dockerOutput(ctx,cli,"info","--format","{{.OSType}}");e!=nil||osType!="linux"{return errors.New("Docker selected but its Linux engine is not ready. Start Docker, or explicitly select Podman before setup")}
   step("Reusing the existing Docker Linux engine; no additional VM or package manager installation")
-  return prepareSelectedCompiler(ctx,cli)
+  return prepareSelectedCompilerFor(ctx,cli,profile)
  }
  path,e:=lookupCompiler("podman")
  if e!=nil{
@@ -86,15 +94,16 @@ func compilerSetup(args []string)error{
  if e=checkDefaultPodmanConnection(ctx,path,previousDefault);e!=nil{return e}
  cli:=containerCLI{path:path,prefix:[]string{"--connection",managedMachine},podman:true}
  if e=awaitCompilerConnection(ctx,cli);e!=nil{return e}
- return prepareSelectedCompiler(ctx,cli)
+ return prepareSelectedCompilerFor(ctx,cli,profile)
 }
-func prepareSelectedCompiler(ctx context.Context,cli containerCLI)error{
+func prepareSelectedCompiler(ctx context.Context,cli containerCLI)error{return prepareSelectedCompilerFor(ctx,cli,defaultCompilerProfile)}
+func prepareSelectedCompilerFor(ctx context.Context,cli containerCLI,profile compilerProfile)error{
  if e:=checkPodmanLimits(ctx,cli);e!=nil{return e}
- if _,e:=dockerOutput(ctx,cli,"image","inspect","--format","{{.Id}}",compilerTag);e!=nil{
+ if _,e:=dockerOutput(ctx,cli,"image","inspect","--format","{{.Id}}",profile.image);e!=nil{
   if e=ask("Download the pinned Geode SDK compiler image once?");e!=nil{return e}
-  c:=cli.command(ctx,"pull",compilerTag);c.Stdout=os.Stdout;c.Stderr=os.Stderr;if e=c.Run();e!=nil{return e}
+  c:=cli.command(ctx,"pull",profile.image);c.Stdout=os.Stdout;c.Stderr=os.Stderr;if e=c.Run();e!=nil{return e}
  }
- if _,e:=preparedCompiler(ctx,cli,true);e!=nil{return e}
+ if _,e:=preparedCompilerFor(ctx,cli,true,profile);e!=nil{return e}
  good("Compiler environment available. Native mod build still requires verification.");return nil
 }
 
