@@ -10,7 +10,8 @@ import (
 
 // Unlike setup or build, status must never start a machine, pull an image,
 // or prepare dependencies. Every external command is an inspection.
-func compilerStatus()error{
+func compilerStatus()error{return compilerStatusFor(defaultCompilerProfile)}
+func compilerStatusFor(profile compilerProfile)error{
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second);defer cancel()
  selected,e:=preferredEngine();if e!=nil{return e}
  step("Selected engine: "+selected)
@@ -27,9 +28,9 @@ func compilerStatus()error{
  if value,e:=dockerOutput(ctx,cli,"info","--format",format);e!=nil||value!="linux"{return errors.New("selected Linux container engine is not ready")}
  good("Linux compiler engine reachable")
  if e=checkPodmanLimits(ctx,cli);e!=nil{return e}
- if e=inspectCompilerImage(ctx,cli,compilerTag);e!=nil{return fmt.Errorf("official compiler image unavailable: %w; run geodex compiler setup",e)}
+ if e=inspectCompilerImage(ctx,cli,profile.image);e!=nil{return fmt.Errorf("official compiler image unavailable: %w; run geodex compiler setup",e)}
  good("Pinned base image available")
- _,recipe,e:=compilerContext();if e!=nil{return e}
+ _,recipe,e:=compilerContextFor(profile);if e!=nil{return e}
  if e=inspectCompilerImage(ctx,cli,"localhost/geodex-compiler:"+recipe[:24]);e!=nil{return fmt.Errorf("prepared SDK unavailable: %w; run geodex compiler setup",e)}
  good("Prepared SDK available; ready for isolated builds")
  step("This is a readiness check, not proof of successful game runtime.")

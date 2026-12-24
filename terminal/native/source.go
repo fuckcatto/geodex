@@ -139,22 +139,23 @@ func sourceTar(dir string)([]byte,error){
 }
 func compileArchive(s SourceRecord,dir,archive string)(Record,error){
  r:=s.Record
+ profile,e:=compilerProfileFor(s);if e!=nil{return r,e}
  docker,e:=containerEngine();if e!=nil{return r,e}
  ctx,cancel:=context.WithTimeout(context.Background(),20*time.Minute);defer cancel()
  format:="{{.OSType}}";if docker.podman{format="{{.Host.OS}}"}
  osType,e:=dockerOutput(ctx,docker,"info","--format",format);if e!=nil||osType!="linux"{return r,errors.New("start the local Linux container engine")}
  if e=checkPodmanLimits(ctx,docker);e!=nil{return r,e}
  // Resolve the official image to its immutable local ID; a cached image avoids repeated pulls.
- image,e:=dockerOutput(ctx,docker,"image","inspect","--format","{{.Id}}",compilerTag)
+ image,e:=dockerOutput(ctx,docker,"image","inspect","--format","{{.Id}}",profile.image)
  if e!=nil{
   if e=ask("Download the official Geode compiler container (first use may be large)?");e!=nil{return r,e}
-  c:=docker.command(ctx,"pull",compilerTag);c.Stdout=os.Stdout;c.Stderr=os.Stderr
+  c:=docker.command(ctx,"pull",profile.image);c.Stdout=os.Stdout;c.Stderr=os.Stderr
   if e=c.Run();e!=nil{return r,e}
-  image,e=dockerOutput(ctx,docker,"image","inspect","--format","{{.Id}}",compilerTag)
+  image,e=dockerOutput(ctx,docker,"image","inspect","--format","{{.Id}}",profile.image)
  }
  if shaRE.MatchString(image){image="sha256:"+image}
  if e!=nil||!imageRE.MatchString(image){return r,errors.New("could not resolve compiler image")}
- image,e=preparedCompiler(ctx,docker,true);if e!=nil{return r,e}
+ image,e=preparedCompilerFor(ctx,docker,true,profile);if e!=nil{return r,e}
  temp,e:=os.MkdirTemp("","geodex-build-");if e!=nil{return r,e};defer os.RemoveAll(temp)
  src:=filepath.Join(temp,"source");if e=os.Mkdir(src,0700);e!=nil{return r,e}
  if e=extractSource(archive,src,s);e!=nil{return r,e}
